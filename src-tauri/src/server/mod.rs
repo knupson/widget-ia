@@ -1,0 +1,956 @@
+pub mod snapshot;
+#[cfg(test)]
+mod tests;
+
+use crate::collectors::{
+    agy_collector::AgyCollector, claude_collector::ClaudeCollector,
+    codex_collector::CodexCollector, remote_manager::RemoteManager, Collector,
+};
+use crate::config::{loopback, text, truthy, Config};
+use crate::services::{
+    conversation_reader::ConversationReader, fullscreen_watcher::FullscreenWatcher,
+    hooks_manager::HooksManager, process_counter::ProcessCounter, project_usage::ProjectUsage,
+    quota_thresholds::QuotaThresholds, remote_responder::RemoteResponder,
+    tunnel_manager::TunnelManager, usage_history::UsageHistory, window_focuser::WindowFocuser,
+};
+use axum::{
+    body::{to_bytes, Body},
+    extract::ConnectInfo,
+    http::{HeaderMap, Request, Response, StatusCode},
+    Router,
+};
+use futures_util::StreamExt;
+use rust_embed::RustEmbed;
+use serde_json::{json, Value};
+use snapshot::{fallback, now, sanitize};
+use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
+use subtle::ConstantTimeEq;
+use tokio::sync::{broadcast, watch, RwLock};
+
+include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+
+pub type Callback = Arc<dyn Fn(&Value, &Value) + Send + Sync>;
+pub type WindowCallback = Arc<dyn Fn(&Value) -> Value + Send + Sync>;
+pub struct Core {
+    pub config: Config,
+    pub claude: Box<dyn Collector>,
+    pub agy: Box<dyn Collector>,
+    pub codex: Box<dyn Collector>,
+    pub remote: RemoteManager,
+    pub tunnel: TunnelManager,
+    pub hooks: HooksManager,
+    pub processes: ProcessCounter,
+    pub projects: ProjectUsage,
+    pub history: UsageHistory,
+    pub thresholds: QuotaThresholds,
+    pub fullscreen: FullscreenWatcher,
+    pub conversation: ConversationReader,
+    pub responder: RemoteResponder,
+    pub focuser: WindowFocuser,
+    pub snapshot: Value,
+    pub hook_overrides: Value,
+    pub unread: HashMap<String, i64>,
+    pub prev_states: HashMap<String, String>,
+    pub alerts: Vec<Value>,
+    pub events: broadcast::Sender<(String, Value)>,
+    auth_failures: HashMap<String, (u32, i64)>,
+    pub last_poll: i64,
+    pub last_broadcast: i64,
+    pub last_signature: String,
+    pub hooks_status: Value,
+    pub hooks_cached_at: i64,
+    pub lan_exposed: bool,
+    pub on_alert: Option<Callback>,
+    pub on_config_change: Option<Callback>,
+    pub on_window_control: Option<WindowCallback>,
+    pub is_renderer_visible: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    pub standalone: bool,
+    shutdown: watch::Sender<bool>,
+}
+pub type AppState = Arc<RwLock<Core>>;
+impl Core {
+    pub fn new(config: Config, standalone: bool) -> Self {
+        let (events, _) = broadcast::channel(128);
+        let (shutdown, _) = watch::channel(false);
+        let lan_exposed = !loopback(config.value["bindHost"].as_str().unwrap_or("127.0.0.1"));
+        Self {
+            config,
+            claude: Box::new(ClaudeCollector),
+            agy: Box::new(AgyCollector),
+            codex: Box::new(CodexCollector),
+            remote: RemoteManager,
+            tunnel: TunnelManager,
+            hooks: HooksManager,
+            processes: ProcessCounter,
+            projects: ProjectUsage,
+            history: UsageHistory,
+            thresholds: QuotaThresholds,
+            fullscreen: FullscreenWatcher,
+            conversation: ConversationReader,
+            responder: RemoteResponder,
+            focuser: WindowFocuser,
+            snapshot: Value::Null,
+            hook_overrides: json!({}),
+            unread: HashMap::new(),
+            prev_states: HashMap::new(),
+            alerts: vec![],
+            events,
+            auth_failures: HashMap::new(),
+            last_poll: 0,
+            last_broadcast: 0,
+            last_signature: String::new(),
+            hooks_status: Value::Null,
+            hooks_cached_at: 0,
+            lan_exposed,
+            on_alert: None,
+            on_config_change: None,
+            on_window_control: None,
+            is_renderer_visible: None,
+            standalone,
+            shutdown,
+        }
+    }
+    pub fn stop(&mut self) {
+        self.processes.stop();
+        self.remote.stop();
+        self.tunnel.stop(&self.config.value);
+        self.projects.stop();
+        let _ = self.shutdown.send(true);
+    }
+    pub fn renderer_visible(&self) -> bool {
+        self.is_renderer_visible
+            .as_ref()
+            .map(|cb| cb())
+            .unwrap_or_else(|| self.fullscreen.is_renderer_visible())
+    }
+    pub fn poll_interval(&self) -> i64 {
+        let clients = self.events.receiver_count();
+        let active = clients > 0 && (self.renderer_visible() || clients > 1);
+        if !active && self.unread.is_empty() {
+            10000
+        } else if self.snapshot["summary"]["running"].as_u64().unwrap_or(0) > 0 || clients > 1 {
+            2500
+        } else {
+            4500
+        }
+    }
+}
+pub fn router(state: AppState) -> Router {
+    Router::new().fallback(move |req: Request<Body>| {
+        let state = state.clone();
+        async move { dispatch(state, req).await }
+    })
+}
+fn response(status: u16, content_type: Option<&str>, body: impl Into<Body>) -> Response<Body> {
+    let mut res = Response::new(body.into());
+    *res.status_mut() = StatusCode::from_u16(status).unwrap();
+    if let Some(ct) = content_type {
+        res.headers_mut()
+            .insert("content-type", ct.parse().unwrap());
+    }
+    res
+}
+fn cors(res: &mut Response<Body>, headers: &HeaderMap, port: u16) {
+    res.headers_mut().insert(
+        "access-control-allow-methods",
+        "GET, POST, OPTIONS".parse().unwrap(),
+    );
+    res.headers_mut().insert(
+        "access-control-allow-headers",
+        "Content-Type, X-Auth-Token, Authorization".parse().unwrap(),
+    );
+    if let Some(origin) = headers
+        .get("origin")
+        .filter(|v| allowed_origin(v.to_str().unwrap_or(""), port))
+    {
+        res.headers_mut()
+            .insert("access-control-allow-origin", origin.clone());
+        res.headers_mut().insert("vary", "Origin".parse().unwrap());
+    }
+}
+fn json_response(
+    status: u16,
+    value: Value,
+    headers: Option<&HeaderMap>,
+    port: u16,
+) -> Response<Body> {
+    let mut r = response(
+        status,
+        Some("application/json; charset=utf-8"),
+        value.to_string(),
+    );
+    cors(&mut r, headers.unwrap_or(&HeaderMap::new()), port);
+    r
+}
+fn cookie(res: &mut Response<Body>, token: Option<&str>) {
+    if let Some(t) = token {
+        if let Ok(v) = format!(
+            "ai_pulse_token={}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict",
+            urlencoding::encode(t)
+        )
+        .parse()
+        {
+            res.headers_mut().insert("set-cookie", v);
+        }
+    }
+}
+fn header<'a>(headers: &'a HeaderMap, k: &str) -> &'a str {
+    headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or("")
+}
+fn allowed_host(host: &str, port: u16) -> bool {
+    host.is_empty()
+        || [format!("127.0.0.1:{port}"), format!("localhost:{port}")]
+            .contains(&host.trim().to_lowercase())
+}
+fn allowed_origin(origin: &str, port: u16) -> bool {
+    origin.is_empty()
+        || [
+            format!("http://127.0.0.1:{port}"),
+            format!("http://localhost:{port}"),
+        ]
+        .contains(&origin.trim().to_lowercase())
+}
+fn decode(s: &str) -> String {
+    urlencoding::decode(s)
+        .map(|s| s.into_owned())
+        .unwrap_or_else(|_| s.to_owned())
+}
+fn query(uri: &axum::http::Uri) -> HashMap<String, String> {
+    let mut q = HashMap::new();
+    for pair in uri.query().unwrap_or("").split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        q.entry(decode(&k.replace('+', " ")))
+            .or_insert_with(|| decode(&v.replace('+', " ")));
+    }
+    q
+}
+fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
+    if let Some(t) = q.get("token").filter(|s| !s.is_empty()) {
+        return t.trim().to_owned();
+    }
+    if !header(headers, "x-auth-token").is_empty() {
+        return header(headers, "x-auth-token").trim().into();
+    }
+    if let Some(t) = header(headers, "authorization").strip_prefix("Bearer ") {
+        return t.trim().into();
+    }
+    for pair in header(headers, "cookie").split(';') {
+        if let Some(t) = pair
+            .trim_start()
+            .strip_prefix("ai_pulse_token=")
+            .filter(|s| !s.is_empty())
+        {
+            return decode(t.trim());
+        }
+    }
+    String::new()
+}
+
+pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
+    let (parts, body) = req.into_parts();
+    let headers = &parts.headers;
+    let method = parts.method.as_str();
+    let Ok(normalized) = reqwest::Url::parse("http://127.0.0.1/")
+        .unwrap()
+        .join(&parts.uri.to_string())
+    else {
+        return response(
+            500,
+            Some("application/json; charset=utf-8"),
+            json!({"ok":false,"error":"Error interno del servidor"}).to_string(),
+        );
+    };
+    let path = normalized.path();
+    let q = query(&parts.uri);
+    let peer = parts
+        .extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|p| p.0.ip().to_string())
+        .unwrap_or_else(|| "unknown".into());
+    let mut c = state.write().await;
+    let port = c.config.value["port"].as_u64().unwrap_or(0) as u16;
+    let local = header(headers, "cf-connecting-ip").is_empty()
+        && header(headers, "x-forwarded-for").is_empty()
+        && allowed_host(header(headers, "host"), port)
+        && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].contains(&peer.as_str());
+    if local && !allowed_origin(header(headers, "origin"), port) {
+        return response(
+            403,
+            Some("application/json; charset=utf-8"),
+            json!({"ok":false,"error":"Forbidden origin or host"}).to_string(),
+        );
+    }
+    if method == "OPTIONS" {
+        let mut r = response(204, None, Body::empty());
+        cors(&mut r, headers, port);
+        return r;
+    }
+    let token = extract_token(headers, &q);
+    let expected = c.config.value["remoteAuthToken"]
+        .as_str()
+        .unwrap_or("")
+        .trim();
+    let valid = !token.is_empty()
+        && !expected.is_empty()
+        && token.as_bytes().ct_eq(expected.as_bytes()).into();
+    let cookie_token = if valid && q.get("token").is_some_and(|s| !s.is_empty()) {
+        Some(token.clone())
+    } else if local && method == "GET" && ["/", "/index.html"].contains(&path) {
+        Some(
+            c.config.value["remoteAuthToken"]
+                .as_str()
+                .unwrap_or("")
+                .into(),
+        )
+    } else {
+        None
+    };
+    let ip = if header(headers, "cf-connecting-ip").is_empty() {
+        peer
+    } else {
+        header(headers, "cf-connecting-ip").into()
+    };
+    let time = now();
+    if c.auth_failures
+        .get(&ip)
+        .is_some_and(|(_, since)| time - *since > 600000)
+    {
+        c.auth_failures.remove(&ip);
+    }
+    if (!local || !header(headers, "origin").is_empty()) && path.starts_with("/api/") && !valid {
+        let limited = c
+            .auth_failures
+            .get(&ip)
+            .is_some_and(|(count, _)| *count >= 10);
+        if !limited {
+            if c.auth_failures.len() > 500 && !c.auth_failures.contains_key(&ip) {
+                c.auth_failures.clear();
+            }
+            let entry = c.auth_failures.entry(ip).or_insert((0, time));
+            entry.0 += 1;
+        }
+        return json_response(
+            if limited { 429 } else { 401 },
+            json!({"ok":false,"requiresAuth":true,"error":if limited {"Demasiados intentos fallidos. Esperá unos minutos."} else {"Clave de acceso remoto requerida. Escanea el código QR desde la pestaña Remotos en tu PC."}}),
+            Some(headers),
+            port,
+        );
+    }
+    if c.snapshot.is_null() {
+        c.refresh(false, time);
+    }
+    let with_cookie = |value| {
+        let mut r = json_response(200, value, Some(headers), port);
+        cookie(&mut r, cookie_token.as_deref());
+        r
+    };
+    if method == "GET" {
+        match path {
+            "/api/state" => return with_cookie(sanitize(&c.snapshot, local)),
+            "/api/widget/compact" => {
+                return with_cookie(snapshot::compact(
+                    &c.snapshot,
+                    &c.config.value,
+                    c.processes.counts(),
+                    time,
+                ))
+            }
+            "/api/usage/history" => {
+                return with_cookie(
+                    c.history.history(
+                        q.get("range")
+                            .filter(|s| !s.is_empty())
+                            .map(String::as_str)
+                            .unwrap_or("24h"),
+                        time,
+                    ),
+                )
+            }
+            "/api/usage/projects" | "/api/usage/summary" => {
+                return with_cookie(
+                    c.projects
+                        .report(q.get("force").is_some_and(|s| s == "1"), time),
+                )
+            }
+            "/api/sessions/messages" => {
+                return with_cookie(c.conversation.messages(
+                    q.get("id").map(String::as_str).unwrap_or(""),
+                    c.snapshot["sessions"].as_array().unwrap(),
+                ))
+            }
+            "/api/apk" => {
+                if !valid {
+                    return json_response(
+                        401,
+                        json!({"ok":false,"requiresAuth":true,"error":"Clave de acceso remoto requerida"}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                for path in [
+                    c.config.home.join("apk/ai-pulse.apk"),
+                    c.config.home.join("src/public/ai-pulse.apk"),
+                ] {
+                    if let Ok(bytes) = std::fs::read(path) {
+                        let mut r =
+                            response(200, Some("application/vnd.android.package-archive"), bytes);
+                        r.headers_mut().insert(
+                            "content-disposition",
+                            "attachment; filename=\"AI-Pulse.apk\"".parse().unwrap(),
+                        );
+                        r.headers_mut()
+                            .insert("cache-control", "no-cache".parse().unwrap());
+                        return r;
+                    }
+                }
+                return response(404, Some("text/plain; charset=utf-8"), "APK no disponible");
+            }
+            "/api/stream" => {
+                let receiver = c.events.subscribe();
+                let initial = sse("state", &sanitize(&c.snapshot, local));
+                let stream = tokio_stream::wrappers::BroadcastStream::new(receiver).filter_map(
+                    move |msg| async move {
+                        msg.ok().map(|(event, value)| {
+                            Ok::<_, std::convert::Infallible>(sse(
+                                &event,
+                                &if event == "state" {
+                                    sanitize(&value, local)
+                                } else {
+                                    value
+                                },
+                            ))
+                        })
+                    },
+                );
+                let first = futures_util::stream::once(async move {
+                    Ok::<_, std::convert::Infallible>(initial)
+                });
+                let mut r = response(
+                    200,
+                    Some("text/event-stream; charset=utf-8"),
+                    Body::from_stream(first.chain(stream)),
+                );
+                r.headers_mut()
+                    .insert("cache-control", "no-cache, no-transform".parse().unwrap());
+                r.headers_mut()
+                    .insert("connection", "keep-alive".parse().unwrap());
+                cors(&mut r, headers, port);
+                cookie(&mut r, cookie_token.as_deref());
+                return r;
+            }
+            "/manifest.json" => {
+                let start = if valid {
+                    token.as_str()
+                } else if local {
+                    c.config.value["remoteAuthToken"].as_str().unwrap_or("")
+                } else {
+                    ""
+                };
+                return with_cookie(
+                    json!({"name":"AI Pulse — Claude & Antigravity Remote","short_name":"AI Pulse","description":"Monitor en vivo, widget compacto y respuesta remota para consolas Claude Code y Antigravity (AGY)","start_url":if start.is_empty() {"/?mode=web".into()} else {format!("/?mode=web&token={}",urlencoding::encode(start))},"display":"standalone","background_color":"#070504","theme_color":"#ff6b1a","orientation":"portrait-primary","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}),
+                );
+            }
+            _ => {}
+        }
+    }
+    if method == "POST" {
+        // Node sólo parsea el cuerpo en rutas que lo consumen.
+        let parses = [
+            "/api/sessions/reply",
+            "/api/tunnel/toggle",
+            "/api/hooks/event",
+            "/api/remote/report",
+            "/api/remote/test",
+            "/api/remote/remove",
+            "/api/sessions/ack",
+            "/api/sessions/focus",
+            "/api/hooks/toggle",
+            "/api/config",
+            "/api/window/control",
+        ]
+        .contains(&path);
+        if path == "/api/remote/test" && c.config.value["devMode"] != true {
+            return json_response(
+                404,
+                json!({"ok":false,"error":"No disponible (devMode desactivado)"}),
+                Some(headers),
+                port,
+            );
+        }
+        // No mantener el lock mientras un cliente transmite el cuerpo.
+        drop(c);
+        let mut body = if parses {
+            match to_bytes(body, 256 * 1024).await {
+                Ok(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap_or_else(|_| json!({})),
+                Err(_) => {
+                    let mut r = response(
+                        413,
+                        Some("application/json; charset=utf-8"),
+                        json!({"ok":false,"error":"Cuerpo demasiado grande"}).to_string(),
+                    );
+                    r.headers_mut()
+                        .insert("connection", "close".parse().unwrap());
+                    return r;
+                }
+            }
+        } else {
+            json!({})
+        };
+        let mut c = state.write().await;
+        let result = match path {
+            "/api/config" => {
+                let prev = c.config.value.clone();
+                if let Err(error) = c.config.apply_http(&mut body) {
+                    return json_response(
+                        400,
+                        json!({"ok":false,"error":error}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                if prev["ntfyTopic"] != c.config.value["ntfyTopic"]
+                    || prev["ntfyEnabled"] != c.config.value["ntfyEnabled"]
+                {
+                    c.remote.connect_ntfy();
+                }
+                if truthy(&body["sshHosts"]) {
+                    c.remote.reset_ssh_backoff();
+                    c.remote.poll_ssh(true);
+                }
+                if let Some(cb) = &c.on_config_change {
+                    cb(&c.config.value, &prev);
+                }
+                c.refresh(true, now());
+                json!({"ok":true,"config":c.config.value})
+            }
+            "/api/tunnel/toggle" => {
+                c.config
+                    .update_config(&json!({"tunnelEnabled":truthy(&body["enabled"])}));
+                let cfg = c.config.value.clone();
+                let status = if truthy(&body["enabled"]) {
+                    c.tunnel.start(&cfg)
+                } else {
+                    c.tunnel.stop(&cfg)
+                };
+                c.refresh(true, now());
+                json!({"ok":true,"tunnel":status})
+            }
+            "/api/hooks/toggle" => {
+                if let Err(error) = c.hooks.set_enabled(
+                    body["target"].as_str().unwrap_or(""),
+                    truthy(&body["enabled"]),
+                ) {
+                    return json_response(500, json!({"ok":false,"error":error}), None, port);
+                }
+                c.hooks_status = c.hooks.status(&c.config.home);
+                c.hooks_cached_at = now();
+                c.refresh(true, now());
+                json!({"ok":true,"hooksStatus":c.hooks_status})
+            }
+            "/api/hooks/event" => {
+                handle_hook(&mut c, &body);
+                json!({"ok":true})
+            }
+            "/api/remote/report" => {
+                let session = c.remote.ingest(&body, "http");
+                c.refresh(true, now());
+                json!({"ok":true,"session":session})
+            }
+            "/api/remote/test" => {
+                let mut payload = json!({"cwd":"/home/ubuntu/api-backend","tokens":{"input":14200,"cacheRead":185000,"cacheWrite":6400,"output":3150}});
+                for (k,default) in [("host","srv-produccion-01"),("provider","claude"),("sessionId","demo-remote-1"),("title","Deploy & Migración API"),("state","waiting_input"),("message","Migración completada en el servidor remoto. ¿Deseas reiniciar el servicio PM2 ahora?")] {payload[k]=fallback(&body[k],json!(default));}
+                let session = c.remote.ingest(&payload, "ntfy");
+                c.refresh(true, now());
+                json!({"ok":true,"session":session})
+            }
+            "/api/remote/remove" => {
+                if truthy(&body["id"]) {
+                    c.remote.remove(&body["id"]);
+                    c.unread.remove(body["id"].as_str().unwrap_or(""));
+                    c.refresh(true, now());
+                }
+                json!({"ok":true})
+            }
+            "/api/sessions/ack" => {
+                if truthy(&body["all"]) {
+                    c.unread.clear();
+                } else if let Some(id) = body["id"].as_str() {
+                    c.unread.remove(id);
+                }
+                c.refresh(true, now());
+                json!({"ok":true})
+            }
+            "/api/sessions/focus" => {
+                if let Some(id) = body["id"].as_str() {
+                    c.unread.remove(id);
+                }
+                let result = c.focuser.focus(&body).await;
+                if let Some(cb) = &c.on_window_control {
+                    cb(&json!({"action":"ensureTopmost"}));
+                }
+                c.refresh(true, now());
+                result
+            }
+            "/api/sessions/reply" => {
+                let mut payload = reply_payload(&c.snapshot, &body);
+                if !truthy(&payload["pid"]) && payload["isOpen"] != false {
+                    c.refresh(false, now());
+                    payload = reply_payload(&c.snapshot, &body);
+                }
+                if let Some(id) = payload["id"].as_str() {
+                    c.unread.remove(id);
+                }
+                let result = c.responder.reply(&payload).await;
+                let st = state.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(450)).await;
+                    st.write().await.refresh(true, now());
+                });
+                result
+            }
+            "/api/quota/test-reset-alert" => {
+                let reset = fallback(
+                    &c.snapshot["planQuota"]["lastBonusReset"],
+                    fallback(
+                        &c.snapshot["planQuota"]["lastReset"],
+                        json!({"id":format!("reset:{}",now()),"timestamp":now(),"fromPct":97,"toPct":7,"savedPct":90,"isBonus":true,"label":"🎁 Reseteo Gratis (Bonus)"}),
+                    ),
+                );
+                let alert = c.reset_alert(&reset, now());
+                c.refresh(true, now());
+                json!({"ok":true,"alert":alert})
+            }
+            "/api/window/control" => c
+                .on_window_control
+                .as_ref()
+                .map(|cb| cb(&body))
+                .filter(truthy)
+                .unwrap_or_else(|| json!({"ok":true})),
+            "/api/admin/handover" => {
+                if !valid {
+                    return json_response(
+                        401,
+                        json!({"ok":false,"requiresAuth":true,"error":"Token requerido para handover"}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                if c.standalone {
+                    let st = state.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(120)).await;
+                        st.write().await.stop();
+                    });
+                }
+                json!({"ok":true,"standalone":c.standalone})
+            }
+            _ => return static_response(path, cookie_token.as_deref()),
+        };
+        let no_request = [
+            "/api/hooks/event",
+            "/api/remote/report",
+            "/api/remote/test",
+            "/api/remote/remove",
+            "/api/sessions/ack",
+            "/api/sessions/focus",
+            "/api/quota/test-reset-alert",
+            "/api/hooks/toggle",
+        ]
+        .contains(&path);
+        return json_response(
+            200,
+            result,
+            if no_request { None } else { Some(headers) },
+            port,
+        );
+    }
+    static_response(path, cookie_token.as_deref())
+}
+
+fn sse(event: &str, value: &Value) -> String {
+    format!("event: {event}\ndata: {value}\n\n")
+}
+fn static_response(path: &str, token: Option<&str>) -> Response<Body> {
+    let rel = if path == "/" {
+        "index.html"
+    } else {
+        path.trim_start_matches(['/', '\\'])
+    };
+    if rel.as_bytes().get(1) == Some(&b':') && rel.as_bytes()[0].is_ascii_alphabetic() {
+        return response(403, None, "Forbidden");
+    }
+    // WHATWG URL resuelve segmentos '..' antes de buscar el archivo. Los backslashes
+    // también son separadores en Windows; nunca salen de la raíz embebida.
+    let mut segments = vec![];
+    for seg in rel.split(['/', '\\']) {
+        match seg {
+            ".." => {
+                if segments.pop().is_none() {
+                    return response(403, None, "Forbidden");
+                }
+            }
+            "." => {}
+            _ => segments.push(seg),
+        }
+    }
+    let normalized = segments.join("/");
+    let base = segments.last().copied().unwrap_or("").to_lowercase();
+    if rel.split(['/', '\\']).any(|s| s.starts_with('.'))
+        || (base.starts_with("config") && base.ends_with(".json"))
+        || base.ends_with(".apk")
+    {
+        return response(404, None, "Not found");
+    }
+    if let Some(file) = Assets::get(&normalized) {
+        let ext = base.rsplit('.').next().unwrap_or("");
+        let mime = match ext {
+            "html" => "text/html; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "js" => "application/javascript; charset=utf-8",
+            "json" => "application/json; charset=utf-8",
+            "svg" => "image/svg+xml",
+            _ => "application/octet-stream",
+        };
+        let mut r = response(200, Some(mime), file.data.into_owned());
+        if ["html", "css", "js"].contains(&ext) {
+            r.headers_mut().insert(
+                "cache-control",
+                "no-cache, must-revalidate".parse().unwrap(),
+            );
+        }
+        cookie(&mut r, token);
+        r
+    } else {
+        response(404, None, "Not found")
+    }
+}
+fn handle_hook(c: &mut Core, body: &Value) {
+    let provider = fallback(&body["provider"], json!("claude"));
+    let p = &body["payload"];
+    let hint = fallback(
+        &body["eventHint"],
+        fallback(&p["hook_event_name"], json!("")),
+    );
+    if provider == "claude" || truthy(&p["session_id"]) {
+        let id = p["session_id"].as_str().unwrap_or("");
+        let msg = fallback(
+            &p["last_assistant_message"],
+            fallback(&p["message"], json!("")),
+        );
+        let state = if (hint == "Notification" || p["hook_event_name"] == "Notification")
+            && p["notification_type"] == "permission_prompt"
+        {
+            "waiting_approval"
+        } else {
+            "waiting_input"
+        };
+        if !id.is_empty() {
+            c.hook_overrides[id] = json!({"state":state,"message":text(&msg).chars().take(240).collect::<String>(),"timestamp":now()});
+        }
+        c.refresh(true, now());
+        if let Some(s) = c.snapshot["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["sessionId"] == id || s["id"] == format!("claude:{id}"))
+            .cloned()
+        {
+            c.alert(&s, state, &msg, now());
+        }
+    } else if provider == "agy" || truthy(&p["conversationId"]) {
+        c.refresh(true, now());
+        let id = p["conversationId"].as_str().unwrap_or("");
+        if let Some(s) = c.snapshot["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["sessionId"] == id || s["id"] == format!("agy:{id}"))
+            .cloned()
+        {
+            let msg = if truthy(&p["lastUserInput"]) {
+                json!(format!("Finalizó: {}", text(&p["lastUserInput"])))
+            } else {
+                json!("")
+            };
+            c.alert(&s, "waiting_input", &msg, now());
+        }
+    }
+}
+fn reply_payload(snap: &Value, body: &Value) -> Value {
+    let raw = text(&fallback(
+        &body["sessionId"],
+        fallback(&body["id"], json!("")),
+    ));
+    let re = regex::Regex::new(r"(?i)^(claude|agy|claude-app):").unwrap();
+    let raw = re.replace(&raw, "");
+    let sessions = snap["sessions"].as_array().unwrap();
+    let target = sessions
+        .iter()
+        .find(|s| {
+            ["id", "sessionId"]
+                .iter()
+                .any(|k| body.get(k).is_some_and(|id| s.get(k) == Some(id)))
+                || body
+                    .get("sessionId")
+                    .is_some_and(|id| s.get("id") == Some(id))
+                || (!raw.is_empty() && s["sessionId"] == raw.as_ref())
+        })
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let provider = fallback(
+        &body["provider"],
+        fallback(&target["provider"], json!("claude")),
+    );
+    let workspace = fallback(
+        &body["workspace"],
+        fallback(&target["workspace"], json!("")),
+    );
+    let mut pid = fallback(&body["pid"], fallback(&target["pid"], Value::Null));
+    if !truthy(&pid) {
+        let open: Vec<&Value> = sessions
+            .iter()
+            .filter(|s| truthy(&s["isOpen"]) && truthy(&s["pid"]) && s["provider"] == provider)
+            .collect();
+        let ws = text(&workspace).to_lowercase();
+        if let Some(s) = open
+            .iter()
+            .find(|s| !ws.is_empty() && text(&s["workspace"]).to_lowercase() == ws)
+            .or_else(|| {
+                open.iter()
+                    .find(|s| s["state"] == "waiting_approval" || s["state"] == "waiting_input")
+            })
+            .or_else(|| open.first())
+        {
+            pid = s["pid"].clone();
+        }
+    }
+    let mut v = json!({"sessionId":fallback(&target["parentConversationId"],fallback(&body["sessionId"],fallback(&target["sessionId"],fallback(&body["id"],target["id"].clone())))),"pid":pid,"provider":provider,"workspace":workspace,"isOpen":target["isOpen"]!=false,"text":fallback(&body["text"],json!("")),"quickAction":fallback(&body["quickAction"],json!(""))});
+    for k in ["id", "surface"] {
+        if let Some(x) = body.get(k).filter(|v| truthy(v)).or_else(|| target.get(k)) {
+            v[k] = x.clone();
+        }
+    }
+    v
+}
+
+pub struct RunningServer {
+    pub port: u16,
+    pub already_running: bool,
+    pub state: AppState,
+    shutdown: watch::Sender<bool>,
+}
+impl RunningServer {
+    pub async fn wait(&self) {
+        let mut rx = self.shutdown.subscribe();
+        if *rx.borrow() {
+            return;
+        }
+        let _ = rx.changed().await;
+    }
+}
+pub fn handover_allowed(debug: bool, no_handover: Option<&str>) -> bool {
+    !debug && no_handover != Some("1")
+}
+pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
+    let port = core.config.value["port"]
+        .as_u64()
+        .filter(|p| *p <= 65535)
+        .ok_or_else(|| anyhow::anyhow!("Puerto inválido"))? as u16;
+    // Sólo en debug: en release el reemplazo final usa justamente el 19876.
+    anyhow::ensure!(
+        !cfg!(debug_assertions) || port != 19876,
+        "El puerto del widget en uso está reservado; definí AIPULSE_PORT=19877"
+    );
+    let host = core.config.value["bindHost"]
+        .as_str()
+        .unwrap_or("127.0.0.1")
+        .to_owned();
+    let listener = match tokio::net::TcpListener::bind((host.as_str(), port)).await {
+        Ok(l) => Some(l),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            if handover_allowed(
+                cfg!(debug_assertions),
+                std::env::var("AIPULSE_NO_HANDOVER").ok().as_deref(),
+            ) {
+                let client = reqwest::Client::builder()
+                    .no_proxy()
+                    .timeout(Duration::from_millis(1000))
+                    .build()?;
+                let result = client
+                    .post(format!("http://127.0.0.1:{port}/api/admin/handover"))
+                    .bearer_auth(core.config.value["remoteAuthToken"].as_str().unwrap_or(""))
+                    .send()
+                    .await;
+                if result.is_ok() {
+                    tokio::time::sleep(Duration::from_millis(350)).await;
+                    tokio::net::TcpListener::bind((host.as_str(), port))
+                        .await
+                        .ok()
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let actual_port = listener
+        .as_ref()
+        .and_then(|l| l.local_addr().ok())
+        .map(|a| a.port())
+        .unwrap_or(port);
+    core.config.value["port"] = json!(actual_port);
+    let shutdown = core.shutdown.clone();
+    let state = Arc::new(RwLock::new(core));
+    if let Some(listener) = listener {
+        {
+            let mut c = state.write().await;
+            c.processes.start();
+            c.refresh(false, now());
+            c.remote.start();
+            if truthy(&c.config.value["tunnelEnabled"]) {
+                let cfg = c.config.value.clone();
+                c.tunnel.start(&cfg);
+            }
+        }
+        let app = router(state.clone());
+        let mut rx = shutdown.subscribe();
+        tokio::spawn(async move {
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(async move {
+                let _ = rx.changed().await;
+            })
+            .await;
+        });
+        let st = state.clone();
+        let mut rx = shutdown.subscribe();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_millis(2500));
+            interval.tick().await;
+            loop {
+                tokio::select! {_=rx.changed()=>break,_=interval.tick()=>{
+                    let mut c=st.write().await;
+                    let interval=c.poll_interval();
+                    let time=now();if time-c.last_poll>=interval-100 {c.refresh(false,time);}
+                }}
+            }
+        });
+        Ok(RunningServer {
+            port: actual_port,
+            already_running: false,
+            state,
+            shutdown,
+        })
+    } else {
+        Ok(RunningServer {
+            port: actual_port,
+            already_running: true,
+            state,
+            shutdown,
+        })
+    }
+}

@@ -1,0 +1,686 @@
+use super::*;
+use crate::collectors::CollectedData;
+
+fn fixture() -> (tempfile::TempDir, AppState) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = Config::load_at(
+        dir.path().join("fixture.json"),
+        dir.path().into(),
+        Some("0"),
+    )
+    .unwrap();
+    cfg.update_config(&json!({"remoteAuthToken":"test-token","ntfyTopic":"test-topic","sshHosts":[{"target":"server","keyPath":"C:/secret/key"}]}));
+    let c = Core::new(cfg, false);
+    (dir, Arc::new(RwLock::new(c)))
+}
+async fn request(
+    state: &AppState,
+    method: &str,
+    path: &str,
+    remote: bool,
+    headers: &[(&str, &str)],
+    body: impl Into<Body>,
+) -> Response<Body> {
+    let mut req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", "127.0.0.1:0")
+        .body(body.into())
+        .unwrap();
+    for (k, v) in headers {
+        req.headers_mut().insert(
+            axum::http::HeaderName::from_bytes(k.as_bytes()).unwrap(),
+            v.parse().unwrap(),
+        );
+    }
+    req.extensions_mut().insert(ConnectInfo(
+        if remote {
+            "192.0.2.1:1234"
+        } else {
+            "127.0.0.1:1234"
+        }
+        .parse::<SocketAddr>()
+        .unwrap(),
+    ));
+    dispatch(state.clone(), req).await
+}
+async fn value(r: Response<Body>) -> Value {
+    serde_json::from_slice(&to_bytes(r.into_body(), usize::MAX).await.unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn state_compact_and_sanitization() {
+    let (_dir, s) = fixture();
+    let r = request(&s, "GET", "/api/state", false, &[], "").await;
+    assert_eq!(r.status(), 200);
+    let v = value(r).await;
+    assert!(v["config"].get("remoteAuthToken").is_none());
+    assert!(v["config"]["sshHosts"][0].get("keyPath").is_none());
+    assert_eq!(v["config"]["sshHosts"][0]["hasKeyPath"], true);
+    assert_eq!(v["config"]["sshHosts"][0]["keyName"], "key");
+    assert_eq!(v["summary"]["totalOpen"], 0);
+    assert_eq!(v["analytics"]["timeline"].as_array().unwrap().len(), 7);
+    assert_eq!(
+        v["analytics"]["weekly"]["combined"]["total"].as_f64(),
+        Some(0.)
+    );
+    let r = request(&s, "GET", "/api/widget/compact", false, &[], "").await;
+    let v = value(r).await;
+    assert!(v["quotas"]["claude5hPct"].is_null());
+    assert!(v["quotas"]["codex5hPct"].is_null());
+    assert_eq!(v["quotas"]["codexStale"], true);
+    assert_eq!(v["sessions"], json!([]));
+}
+#[tokio::test]
+async fn token_precedence_origins_proxy_and_rate_limit() {
+    let (_dir, s) = fixture();
+    let r = request(
+        &s,
+        "GET",
+        "/api/state",
+        false,
+        &[("origin", "https://evil.test")],
+        "",
+    )
+    .await;
+    assert_eq!(r.status(), 403);
+    assert!(r.headers().get("access-control-allow-origin").is_none());
+    let r = request(
+        &s,
+        "GET",
+        "/api/state",
+        false,
+        &[("origin", "http://127.0.0.1:0")],
+        "",
+    )
+    .await;
+    assert_eq!(r.status(), 401);
+    assert_eq!(
+        r.headers()["access-control-allow-origin"],
+        "http://127.0.0.1:0"
+    );
+    for i in 0..11 {
+        let r = request(&s, "GET", "/api/state", true, &[], "").await;
+        assert_eq!(r.status().as_u16(), if i < 10 { 401 } else { 429 });
+    }
+    for h in [
+        vec![("authorization", "Bearer test-token")],
+        vec![("x-auth-token", "test-token")],
+        vec![("cookie", "other=x; ai_pulse_token=test-token")],
+    ] {
+        assert_eq!(
+            request(&s, "GET", "/api/state", true, &h, "")
+                .await
+                .status(),
+            200
+        );
+    }
+    assert_eq!(
+        request(
+            &s,
+            "GET",
+            "/api/state?token=wrong",
+            true,
+            &[("authorization", "Bearer test-token")],
+            ""
+        )
+        .await
+        .status(),
+        429
+    );
+    assert_eq!(
+        request(&s, "GET", "/api/state?token=test-token", true, &[], "")
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        request(
+            &s,
+            "GET",
+            "/api/state",
+            false,
+            &[("x-forwarded-for", "192.0.2.44")],
+            ""
+        )
+        .await
+        .status(),
+        401
+    );
+    assert_eq!(
+        request(
+            &s,
+            "GET",
+            "/api/state",
+            false,
+            &[("host", "evil.test:0")],
+            ""
+        )
+        .await
+        .status(),
+        401
+    );
+    assert_eq!(
+        request(&s, "OPTIONS", "/api/state", true, &[], "")
+            .await
+            .status(),
+        204
+    );
+    // Un intento antiguo deja de contar; la IP real de Cloudflare tiene su propio bucket.
+    s.write()
+        .await
+        .auth_failures
+        .insert("192.0.2.1".into(), (10, now() - 600001));
+    assert_eq!(
+        request(&s, "GET", "/api/state", true, &[], "")
+            .await
+            .status(),
+        401
+    );
+    assert_eq!(
+        request(
+            &s,
+            "GET",
+            "/api/state",
+            true,
+            &[("cf-connecting-ip", "192.0.2.99")],
+            ""
+        )
+        .await
+        .status(),
+        401
+    );
+}
+#[tokio::test]
+async fn static_cookie_manifest_and_apk() {
+    let (dir, s) = fixture();
+    let r = request(&s, "GET", "/", false, &[], "").await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["content-type"], "text/html; charset=utf-8");
+    assert_eq!(r.headers()["cache-control"], "no-cache, must-revalidate");
+    assert_eq!(
+        r.headers()["set-cookie"],
+        "ai_pulse_token=test-token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"
+    );
+    for (p, ct) in [
+        ("/app.js", "application/javascript; charset=utf-8"),
+        ("/styles.css", "text/css; charset=utf-8"),
+        ("/icon.svg", "image/svg+xml"),
+    ] {
+        let r = request(&s, "GET", p, false, &[], "").await;
+        assert_eq!(r.status(), 200, "{p}");
+        assert_eq!(r.headers()["content-type"], ct);
+    }
+    for p in [
+        "/.env",
+        "/sub/.git/config",
+        "/config.json",
+        "/config.extra.json",
+        "/ai-pulse.apk",
+        "/missing",
+        "/api/unknown",
+    ] {
+        assert_eq!(
+            request(&s, "GET", p, false, &[], "").await.status(),
+            404,
+            "{p}"
+        );
+    }
+    assert_eq!(
+        request(&s, "GET", "/C:/secret", false, &[], "")
+            .await
+            .status(),
+        403
+    );
+    let r = request(&s, "GET", "/manifest.json", false, &[], "").await;
+    assert_eq!(value(r).await["start_url"], "/?mode=web&token=test-token");
+    let r = request(&s, "GET", "/manifest.json", true, &[], "").await;
+    assert_eq!(value(r).await["start_url"], "/?mode=web");
+    let r = request(&s, "GET", "/manifest.json?token=test-token", true, &[], "").await;
+    assert!(r.headers().contains_key("set-cookie"));
+    assert_eq!(
+        request(&s, "GET", "/api/apk", false, &[], "")
+            .await
+            .status(),
+        401
+    );
+    assert_eq!(
+        request(&s, "GET", "/api/apk?token=test-token", false, &[], "")
+            .await
+            .status(),
+        404
+    );
+    std::fs::create_dir(dir.path().join("apk")).unwrap();
+    std::fs::write(dir.path().join("apk/ai-pulse.apk"), b"fixture apk").unwrap();
+    let r = request(&s, "GET", "/api/apk?token=test-token", true, &[], "").await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["cache-control"], "no-cache");
+    assert_eq!(
+        to_bytes(r.into_body(), 100).await.unwrap().as_ref(),
+        b"fixture apk"
+    );
+}
+#[tokio::test]
+async fn config_validation_limits_and_malformed_body() {
+    let (_dir, s) = fixture();
+    let r = request(
+        &s,
+        "POST",
+        "/api/config",
+        false,
+        &[],
+        r#"{"ntfyTopic":"bad"}"#,
+    )
+    .await;
+    assert_eq!(r.status(), 400);
+    let r=request(&s,"POST","/api/config",false,&[],r#"{"soundTone":"bell","port":99,"sshHosts":[{"target":"server","hasKeyPath":true,"keyName":"key"}]}"#).await;
+    assert_eq!(r.status(), 200);
+    let v = value(r).await;
+    assert_eq!(v["config"]["port"], 0);
+    assert_eq!(v["config"]["sshHosts"][0]["keyPath"], "C:/secret/key");
+    let r = request(&s, "POST", "/api/config", false, &[], "invalid json").await;
+    assert_eq!(r.status(), 200);
+    let r = request(
+        &s,
+        "POST",
+        "/api/config",
+        false,
+        &[],
+        "x".repeat(256 * 1024 + 1),
+    )
+    .await;
+    assert_eq!(r.status(), 413);
+    assert_eq!(r.headers()["connection"], "close");
+    assert_eq!(
+        value(r).await,
+        json!({"ok":false,"error":"Cuerpo demasiado grande"})
+    );
+    let r = request(
+        &s,
+        "POST",
+        "/api/remote/test",
+        false,
+        &[],
+        "x".repeat(256 * 1024 + 1),
+    )
+    .await;
+    assert_eq!(r.status(), 404);
+}
+#[tokio::test]
+async fn all_service_routes_and_methods() {
+    let (_dir, s) = fixture();
+    let r = request(&s, "GET", "/api/usage/history?range=7d", false, &[], "").await;
+    let v = value(r).await;
+    assert_eq!(v["range"], "7d");
+    assert_eq!(
+        v["to"].as_i64().unwrap() - v["from"].as_i64().unwrap(),
+        604800000
+    );
+    let r = request(
+        &s,
+        "GET",
+        "/api/usage/history?range=invalid",
+        false,
+        &[],
+        "",
+    )
+    .await;
+    assert_eq!(value(r).await["range"], "24h");
+    for path in ["/api/usage/projects?force=1", "/api/usage/summary"] {
+        let r = request(&s, "GET", path, false, &[], "").await;
+        assert_eq!(r.status(), 200);
+        let v = value(r).await;
+        assert_eq!(v["projects"], json!([]));
+        assert_eq!(v["activity"]["days"], json!([]));
+    }
+    assert_eq!(
+        value(request(&s, "GET", "/api/sessions/messages", false, &[], "").await).await,
+        json!({"ok":false,"messages":[]})
+    );
+    assert_eq!(
+        value(
+            request(
+                &s,
+                "GET",
+                "/api/sessions/messages?id=claude:x",
+                false,
+                &[],
+                ""
+            )
+            .await
+        )
+        .await,
+        json!({"ok":true,"session":{"id":"claude:x"},"messages":[]})
+    );
+    let cases = [
+        ("/api/sessions/reply", json!({}), false),
+        ("/api/tunnel/toggle", json!({"enabled":true}), true),
+        (
+            "/api/hooks/toggle",
+            json!({"target":"claude","enabled":true}),
+            true,
+        ),
+        (
+            "/api/hooks/event",
+            json!({"payload":{"session_id":"abc","hook_event_name":"Notification","notification_type":"permission_prompt","message":"hola"}}),
+            true,
+        ),
+        ("/api/remote/report", json!({}), true),
+        ("/api/remote/remove", json!({"id":"remote:x"}), true),
+        ("/api/sessions/ack", json!({"all":true}), true),
+        ("/api/sessions/focus", json!({"id":"x"}), false),
+        ("/api/window/control", json!({"action":"hide"}), true),
+        ("/api/quota/test-reset-alert", json!({}), true),
+    ];
+    for (path, body, ok) in cases {
+        let r = request(&s, "POST", path, false, &[], body.to_string()).await;
+        assert_eq!(r.status(), 200, "{path}");
+        assert_eq!(value(r).await["ok"], ok, "{path}");
+    }
+    assert_eq!(
+        s.read().await.hook_overrides["abc"]["state"],
+        "waiting_approval"
+    );
+    assert_eq!(
+        request(&s, "POST", "/api/remote/test", false, &[], "{}")
+            .await
+            .status(),
+        404
+    );
+    s.write().await.config.value["devMode"] = json!(true);
+    assert_eq!(
+        request(&s, "POST", "/api/remote/test", false, &[], "{}")
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        request(&s, "POST", "/api/admin/handover", false, &[], "")
+            .await
+            .status(),
+        401
+    );
+    let r = request(
+        &s,
+        "POST",
+        "/api/admin/handover",
+        false,
+        &[("authorization", "Bearer test-token")],
+        "",
+    )
+    .await;
+    assert_eq!(value(r).await, json!({"ok":true,"standalone":false}));
+    for (method, path) in [
+        ("POST", "/api/state"),
+        ("GET", "/api/config"),
+        ("DELETE", "/api/sessions/ack"),
+    ] {
+        assert_eq!(
+            request(&s, method, path, false, &[], "").await.status(),
+            404
+        );
+    }
+}
+#[tokio::test]
+async fn sse_format_initial_forced_state_alert_and_cleanup() {
+    let (_dir, s) = fixture();
+    let r = request(&s, "GET", "/api/stream", false, &[], "").await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(
+        r.headers()["content-type"],
+        "text/event-stream; charset=utf-8"
+    );
+    assert_eq!(r.headers()["cache-control"], "no-cache, no-transform");
+    let mut stream = r.into_body().into_data_stream();
+    let first = stream.next().await.unwrap().unwrap();
+    let first = std::str::from_utf8(&first).unwrap();
+    assert!(first.starts_with("event: state\ndata: {"));
+    assert!(first.ends_with("\n\n"));
+    assert!(!first.contains("remoteAuthToken"));
+    assert_eq!(s.read().await.events.receiver_count(), 1);
+    let t = now();
+    s.write().await.refresh(true, t);
+    let frame = stream.next().await.unwrap().unwrap();
+    assert!(std::str::from_utf8(&frame)
+        .unwrap()
+        .starts_with("event: state\ndata: "));
+    {
+        let mut c = s.write().await;
+        c.refresh(false, t + 1000);
+        assert_eq!(c.last_broadcast, t);
+        c.refresh(false, t + 30000);
+        assert_eq!(c.last_broadcast, t + 30000);
+    }
+    stream.next().await.unwrap().unwrap();
+    s.write().await.reset_alert(
+        &json!({"id":"reset:test","fromPct":97,"toPct":7,"savedPct":90,"isBonus":true}),
+        now(),
+    );
+    let frame = stream.next().await.unwrap().unwrap();
+    assert!(std::str::from_utf8(&frame)
+        .unwrap()
+        .starts_with("event: alert\ndata: "));
+    drop(stream);
+    assert_eq!(s.read().await.events.receiver_count(), 0);
+}
+#[test]
+fn pace_guard_rounding_and_remote_urls() {
+    let now = 1_000_000;
+    let r = now + 4 * 86400000;
+    let q = json!({"sevenDayPct":"80","nextWeeklyResetAt":r});
+    let guard = snapshot::claude_guard(&q, now);
+    assert_eq!(guard["level"], "block");
+    assert_eq!(guard["budgetPct"].as_f64(), Some(48.));
+    let pace = snapshot::weekly_pace(&json!(60), &json!(r), now);
+    assert_eq!(pace["perDayPct"].as_f64(), Some(10.));
+    assert_eq!(pace["budgetNowPct"].as_f64(), Some(43.));
+    assert_eq!(pace["overPct"].as_f64(), Some(17.));
+    assert_eq!(
+        snapshot::claude_guard(
+            &json!({"sevenDayPct":90,"nextWeeklyResetAt":now+86400000}),
+            now
+        )["level"],
+        "ok"
+    );
+    assert_eq!(
+        snapshot::claude_guard(
+            &json!({"sevenDayPct":90,"stale":true,"nextWeeklyResetAt":r}),
+            now
+        )["level"],
+        "unknown"
+    );
+    assert!(snapshot::weekly_pace(&Value::Null, &json!(r), now)["budgetNowPct"].is_null());
+    let snap = json!({"config":{"remoteAuthToken":"secret"},"mobileAccess":{"activeUrl":"http://example/?mode=web&token=secret","lanUrl":"http://example/?token=secret&mode=web","tunnel":{"publicUrl":"https://example"}}});
+    let v = sanitize(&snap, false);
+    assert_eq!(v["mobileAccess"]["activeUrl"], "http://example/?mode=web");
+    assert_eq!(v["mobileAccess"]["lanUrl"], "http://example/?mode=web");
+    assert_eq!(v["mobileAccess"]["tunnel"], snap["mobileAccess"]["tunnel"]);
+}
+
+struct Fixed(CollectedData);
+impl Collector for Fixed {
+    fn collect(&self, _: &Value, _: &Value, _: i64) -> CollectedData {
+        self.0.clone()
+    }
+}
+#[tokio::test]
+async fn composition_sorting_tokens_transitions_hooks_and_summary() {
+    let (_dir, s) = fixture();
+    let mut c = s.write().await;
+    let t = now();
+    let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let mut daily = json!({});
+    daily[&day] = json!({"input":10,"cacheRead":20,"cacheWrite":5,"output":2,"total":37,"effective":19,"turns":1});
+    let session = |id: &str, state: &str, agent: bool, open: bool| json!({"id":id,"sessionId":id,"provider":"claude","projectName":"proyecto","state":state,"isOpen":open,"isHeadless":agent,"updatedAt":t,"tokens":{"total":37,"effective":19}});
+    c.claude = Box::new(Fixed(CollectedData {
+        sessions: vec![
+            session("closed", "closed", false, false),
+            session("agent", "running", true, true),
+            session("main", "running", false, true),
+            session("waiting", "waiting_input", false, true),
+        ],
+        daily_tokens: daily,
+        model_tokens: json!({"opus":{"total":37}}),
+        quota: json!({}),
+    }));
+    let v = c.refresh(false, t);
+    assert_eq!(v["sessions"][0]["id"], "waiting");
+    assert_eq!(v["sessions"][1]["id"], "main");
+    assert_eq!(v["sessions"][2]["id"], "agent");
+    assert_eq!(v["sessions"][3]["id"], "closed");
+    assert_eq!(v["summary"]["totalOpen"], 3);
+    assert_eq!(v["summary"]["agentsRunning"], 1);
+    assert_eq!(v["summary"]["running"], 1);
+    assert_eq!(v["summary"]["mainOpen"], 2);
+    assert_eq!(
+        v["analytics"]["weekly"]["combined"]["total"].as_f64(),
+        Some(37.)
+    );
+    assert_eq!(
+        v["analytics"]["today"]["combined"]["cacheWrite"].as_f64(),
+        Some(5.)
+    );
+    assert_eq!(
+        v["analytics"]["topProjects"][0]["totalTokens"].as_f64(),
+        Some(148.)
+    );
+    c.claude = Box::new(Fixed(CollectedData {
+        sessions: vec![session("main", "waiting_approval", false, true)],
+        daily_tokens: json!({}),
+        model_tokens: json!({}),
+        quota: json!({}),
+    }));
+    c.refresh(false, t + 1);
+    assert_eq!(c.alerts.len(), 1);
+    assert!(c.unread.contains_key("main"));
+    assert_eq!(c.snapshot["sessions"][0]["hasUnreadAlert"], true);
+    handle_hook(
+        &mut c,
+        &json!({"payload":{"session_id":"main","last_assistant_message":"terminó"}}),
+    );
+    assert_eq!(c.alerts[0]["message"], "terminó");
+    c.claude = Box::new(Fixed(CollectedData {
+        sessions: vec![session("main", "running", false, true)],
+        daily_tokens: json!({}),
+        model_tokens: json!({}),
+        quota: json!({}),
+    }));
+    c.refresh(false, t + 2);
+    assert!(!c.unread.contains_key("main"));
+    c.unread.insert("reset:old".into(), t - 600001);
+    c.unread.insert("missing".into(), t);
+    c.refresh(false, t + 3);
+    assert!(c.unread.is_empty());
+}
+#[test]
+fn reply_resolution_uses_exact_session_and_provider_fallback() {
+    let snap = json!({"sessions":[{"id":"claude:a","sessionId":"a","provider":"claude","workspace":"X","pid":42,"isOpen":true,"state":"running"},{"id":"agy:a","sessionId":"b","provider":"agy","pid":99,"isOpen":true,"state":"waiting_input"}]});
+    let v = reply_payload(&snap, &json!({"id":"claude:a","text":"hola"}));
+    assert_eq!(v["pid"], 42);
+    assert_eq!(v["sessionId"], "a");
+    let v = reply_payload(&snap, &json!({"sessionId":"claude:a","text":"hola"}));
+    assert_eq!(v["id"], "claude:a");
+    let v = reply_payload(&snap, &json!({"provider":"agy","text":"hola"}));
+    assert_eq!(v["pid"], 99);
+}
+#[test]
+fn handover_switches() {
+    assert!(!handover_allowed(true, None));
+    assert!(!handover_allowed(false, Some("1")));
+    assert!(handover_allowed(false, None));
+}
+
+#[tokio::test]
+async fn polling_visibility_activity_and_external_clients() {
+    let (_dir, s) = fixture();
+    let mut c = s.write().await;
+    c.refresh(false, now());
+    assert_eq!(c.poll_interval(), 10000);
+    let a = c.events.subscribe();
+    assert_eq!(c.poll_interval(), 4500);
+    c.snapshot["summary"]["running"] = json!(1);
+    assert_eq!(c.poll_interval(), 2500);
+    c.is_renderer_visible = Some(Arc::new(|| false));
+    assert_eq!(c.poll_interval(), 10000);
+    let b = c.events.subscribe();
+    assert_eq!(c.poll_interval(), 2500);
+    drop(b);
+    c.unread.insert("main".into(), now());
+    assert_eq!(c.poll_interval(), 2500);
+    c.snapshot["summary"]["running"] = json!(0);
+    assert_eq!(c.poll_interval(), 4500);
+    drop(a);
+}
+
+// reference.json se genera con reference.cjs a partir del JS original, en memoria.
+#[tokio::test]
+async fn javascript_reference_state_and_compact() {
+    let reference: Value = serde_json::from_str(include_str!("reference.json")).unwrap();
+    let input = &reference["input"];
+    let (_dir, s) = fixture();
+    let mut c = s.write().await;
+    c.config.value = crate::config::defaults();
+    c.config.update_config(&input["config"]);
+    let data = |key: &str, quota: &str| CollectedData {
+        sessions: input[key]["sessions"].as_array().unwrap().clone(),
+        daily_tokens: input[key]["dailyTokens"].clone(),
+        model_tokens: input[key]
+            .get("modelTokens")
+            .cloned()
+            .unwrap_or_else(|| json!({})),
+        quota: input[key][quota].clone(),
+    };
+    c.claude = Box::new(Fixed(data("claude", "planQuota")));
+    c.agy = Box::new(Fixed(data("agy", "agyQuota")));
+    c.codex = Box::new(Fixed(data("codex", "codexQuota")));
+    let time = input["now"].as_i64().unwrap();
+    c.hooks_status = input["hooksStatus"].clone();
+    c.hooks_cached_at = time;
+    let state = c.refresh(false, time);
+    let compact = snapshot::compact(&state, &c.config.value, c.processes.counts(), time);
+    fn equivalent(actual: &Value, expected: &Value, path: &str) {
+        match (actual, expected) {
+            (Value::Number(a), Value::Number(b)) => assert_eq!(a.as_f64(), b.as_f64(), "{path}"),
+            (Value::Object(a), Value::Object(b)) => {
+                assert_eq!(
+                    a.len(),
+                    b.len(),
+                    "{path}: claves {:?} / {:?}",
+                    a.keys(),
+                    b.keys()
+                );
+                for (k, v) in b {
+                    equivalent(
+                        a.get(k).unwrap_or_else(|| panic!("{path}.{k} ausente")),
+                        v,
+                        &format!("{path}.{k}"),
+                    );
+                }
+            }
+            (Value::Array(a), Value::Array(b)) => {
+                assert_eq!(a.len(), b.len(), "{path}");
+                for (i, (a, b)) in a.iter().zip(b).enumerate() {
+                    equivalent(a, b, &format!("{path}[{i}]"));
+                }
+            }
+            _ => assert_eq!(actual, expected, "{path}"),
+        }
+    }
+    equivalent(&sanitize(&state, true), &reference["state"], "state");
+    equivalent(&compact, &reference["compact"], "compact");
+}
+#[tokio::test]
+async fn ephemeral_listener_and_busy_port_without_handover() {
+    let (_dir, s) = fixture();
+    let cfg = s.read().await.config.clone();
+    let running = start(Core::new(cfg.clone(), false)).await.unwrap();
+    assert!(running.port > 0);
+    assert_ne!(running.port, 19876);
+    assert!(!running.already_running);
+    let mut cfg = cfg;
+    cfg.value["port"] = json!(running.port);
+    let second = start(Core::new(cfg, false)).await.unwrap();
+    assert!(second.already_running);
+    running.state.write().await.stop();
+    running.wait().await;
+}

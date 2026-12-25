@@ -1,0 +1,267 @@
+use rand::RngCore;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().unwrap_or(0.) != 0.,
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+pub fn text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => "null".into(),
+        _ => v.to_string(),
+    }
+}
+pub fn number(v: &Value) -> Option<f64> {
+    let n = match v {
+        Value::Null => 0.,
+        Value::Bool(b) => {
+            if *b {
+                1.
+            } else {
+                0.
+            }
+        }
+        Value::Number(n) => n.as_f64()?,
+        Value::String(s) => {
+            if s.trim().is_empty() {
+                0.
+            } else {
+                s.trim().parse().ok()?
+            }
+        }
+        _ => return None,
+    };
+    n.is_finite().then_some(n)
+}
+pub fn loopback(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "localhost" | "::1")
+}
+
+pub fn defaults() -> Value {
+    let mut token = [0u8; 16];
+    let mut topic = [0u8; 5];
+    rand::rng().fill_bytes(&mut token);
+    rand::rng().fill_bytes(&mut topic);
+    json!({"port":19876,"bindHost":"127.0.0.1","remoteAuthToken":hex::encode(token),
+        "tunnelEnabled":false,"ntfyPushLocalAlerts":true,"ntfyIncludeText":false,
+        "soundEnabled":true,"soundTone":"chime","desktopNotifications":true,"alwaysOnTop":true,
+        "autoHideFullscreen":true,"launchAtStartup":true,"opacity":1.0,"ntfyEnabled":true,
+        "ntfyTopic":format!("ai-pulse-{}",hex::encode(topic)),"agyFiveHourLimitM":25,
+        "agySevenDayLimitM":100,"sshHosts":[]})
+}
+
+/// La ruta se resuelve sin abrir la configuración. Los tests usan archivos aislados.
+pub fn discover_home(home: Option<PathBuf>, exe: &Path, cwd: &Path) -> anyhow::Result<PathBuf> {
+    if let Some(home) = home {
+        return Ok(home);
+    }
+    for start in [exe.parent().unwrap_or(exe), cwd] {
+        for dir in start.ancestors() {
+            if dir.join("config.example.json").is_file() {
+                return Ok(dir.to_path_buf());
+            }
+        }
+    }
+    anyhow::bail!("No se encontró config.example.json; definí AIPULSE_HOME")
+}
+
+#[derive(Clone)]
+pub struct Config {
+    pub value: Value,
+    pub home: PathBuf,
+    path: PathBuf,
+}
+impl Config {
+    pub fn load() -> anyhow::Result<Self> {
+        let home = discover_home(
+            std::env::var_os("AIPULSE_HOME").map(PathBuf::from),
+            &std::env::current_exe()?,
+            &std::env::current_dir()?,
+        )?;
+        let port = std::env::var("AIPULSE_PORT").ok();
+        // El desarrollo nunca usa el puerto del widget instalado.
+        Self::load_at(
+            home.join("config.json"),
+            home,
+            port.as_deref().or(if cfg!(debug_assertions) {
+                Some("19877")
+            } else {
+                None
+            }),
+        )
+    }
+    pub fn load_at(path: PathBuf, home: PathBuf, port: Option<&str>) -> anyhow::Result<Self> {
+        let mut value = defaults();
+        let exists = path.exists();
+        let mut save = !exists;
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
+                if let Some(obj) = parsed.as_object() {
+                    for (k, v) in obj {
+                        value[k] = v.clone();
+                    }
+                }
+                for k in ["ntfyTopic", "remoteAuthToken"] {
+                    if !truthy(&value[k]) {
+                        value[k] = defaults()[k].clone();
+                        save = true;
+                    }
+                }
+                if !truthy(&value["bindHost"]) {
+                    value["bindHost"] = json!("127.0.0.1");
+                }
+            }
+        }
+        let mut config = Self { value, home, path };
+        if save {
+            config.save();
+        }
+        if let Some(port) = port {
+            config.value["port"] = json!(port
+                .parse::<u16>()
+                .map_err(|_| anyhow::anyhow!("AIPULSE_PORT inválido"))?);
+        }
+        Ok(config)
+    }
+    pub fn save(&self) {
+        if let Ok(s) = serde_json::to_string_pretty(&self.value) {
+            let _ = std::fs::write(&self.path, s);
+        }
+    }
+    pub fn update_config(&mut self, partial: &Value) -> Value {
+        if let Some(obj) = partial.as_object() {
+            for (k, v) in obj {
+                self.value[k] = v.clone();
+            }
+            self.save();
+        }
+        self.value.clone()
+    }
+    pub fn apply_http(&mut self, body: &mut Value) -> Result<(), &'static str> {
+        if body.get("ntfyTopic").is_some() {
+            let topic = if truthy(&body["ntfyTopic"]) {
+                text(&body["ntfyTopic"]).trim().to_owned()
+            } else {
+                String::new()
+            };
+            if !(8..=64).contains(&topic.len())
+                || !topic
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+            {
+                return Err("ntfyTopic inválido: 8-64 caracteres [A-Za-z0-9_-]");
+            }
+            body["ntfyTopic"] = json!(topic);
+        }
+        if let Some(hosts) = body["sshHosts"].as_array_mut() {
+            for h in hosts {
+                if let Some(obj) = h.as_object_mut() {
+                    obj.remove("hasKeyPath");
+                    obj.remove("keyName");
+                    if !obj
+                        .get("keyPath")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.trim().is_empty())
+                    {
+                        if let Some(old) = self.value["sshHosts"]
+                            .as_array()
+                            .and_then(|a| a.iter().find(|p| p["target"] == h["target"]))
+                        {
+                            if truthy(&old["keyPath"]) {
+                                h["keyPath"] = old["keyPath"].clone();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut partial = json!({});
+        for k in [
+            "soundEnabled",
+            "soundTone",
+            "desktopNotifications",
+            "alwaysOnTop",
+            "autoHideFullscreen",
+            "launchAtStartup",
+            "opacity",
+            "ntfyEnabled",
+            "ntfyTopic",
+            "ntfyPushLocalAlerts",
+            "tunnelEnabled",
+            "agyFiveHourLimitM",
+            "agySevenDayLimitM",
+            "sshHosts",
+            "windowPosition",
+        ] {
+            if let Some(v) = body.get(k) {
+                partial[k] = v.clone();
+            }
+        }
+        self.update_config(&partial);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn defaults_load_merge_repair_and_save() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("fixture.json");
+        let c = Config::load_at(p.clone(), d.path().into(), Some("0")).unwrap();
+        assert_eq!(c.value["port"], 0);
+        assert_eq!(c.value["remoteAuthToken"].as_str().unwrap().len(), 32);
+        std::fs::write(
+            &p,
+            r#"{"remoteAuthToken":"","ntfyTopic":null,"bindHost":"","custom":7}"#,
+        )
+        .unwrap();
+        let mut c = Config::load_at(p.clone(), d.path().into(), None).unwrap();
+        assert_eq!(c.value["bindHost"], "127.0.0.1");
+        assert_eq!(c.value["custom"], 7);
+        c.update_config(&json!({"port":42,"custom":8}));
+        assert_eq!(
+            serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["port"],
+            42
+        );
+    }
+    #[test]
+    fn malformed_and_http_validation() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("fixture.json");
+        std::fs::write(&p, "{").unwrap();
+        let mut c = Config::load_at(p.clone(), d.path().into(), None).unwrap();
+        assert_eq!(c.value["opacity"], 1.0);
+        assert_eq!(std::fs::read_to_string(p).unwrap(), "{");
+        assert!(c.apply_http(&mut json!({"ntfyTopic":"bad"})).is_err());
+        c.value["sshHosts"] = json!([{"target":"host","keyPath":"C:/clave"}]);
+        c.apply_http(&mut json!({"port":123,"sshHosts":[{"target":"host","keyName":"clave","hasKeyPath":true}]})).unwrap();
+        assert_eq!(c.value["port"], 19876);
+        assert_eq!(c.value["sshHosts"][0]["keyPath"], "C:/clave");
+        assert!(c.value["sshHosts"][0].get("keyName").is_none());
+    }
+    #[test]
+    fn locate_exe_then_cwd_and_override() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("config.example.json"), "{}").unwrap();
+        assert_eq!(
+            discover_home(None, &d.path().join("bin/app.exe"), Path::new("Z:/nada")).unwrap(),
+            d.path()
+        );
+        assert_eq!(
+            discover_home(Some("X:/custom".into()), Path::new("app"), d.path()).unwrap(),
+            Path::new("X:/custom")
+        );
+        assert!(
+            Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("no")).is_err()
+        );
+    }
+}
