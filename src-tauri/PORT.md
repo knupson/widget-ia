@@ -36,3 +36,15 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
 
 `scripts/parity.mjs` compara JSON de Node y de Rust por endpoint. Para Node se levanta una
 copia aparte en otro puerto (nunca el 19876 en uso).
+
+## Aislamiento (obligatorio en todo módulo que escriba archivos o hable hacia afuera)
+
+Otras sesiones de Claude dependen del widget vivo y de `~/.claude/settings.json`.
+
+- Toda ruta bajo `~/.claude/ai-pulse` sale de `paths::data_dir()`: env `AIPULSE_DATA_DIR` si está.
+- Con `AIPULSE_SANDBOX=1`: `hooksManager` escribe en `<data_dir>/sandbox/claude-settings.json` y
+  `<data_dir>/sandbox/gemini-hooks.json` en vez de `~/.claude/settings.json` / `~/.gemini/...`;
+  ntfy, túnel, ssh remoto, notificaciones de escritorio y sonidos quedan apagados;
+  `windowFocuser`/`remoteResponder` no escriben locks de presencia reales.
+- Los tests nunca escriben en el home real (usar `tempfile`).
+- Leer (`~/.claude/projects`, `~/.codex/sessions`, bases de AGY) sí está permitido.
