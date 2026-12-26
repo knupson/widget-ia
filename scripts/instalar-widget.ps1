@@ -55,18 +55,25 @@ Start-Sleep -Milliseconds 300
 New-Item -ItemType Directory -Force $installDir | Out-Null
 Copy-Item $rel $exe -Force
 $repoApk = Join-Path $repo 'apk\ai-pulse.apk'
-# El repo lo escribe cualquier proceso del usuario: no copiar enlaces ni algo que no sea un APK (zip).
-$apkItem = if (Test-Path -LiteralPath $repoApk) { Get-Item -LiteralPath $repoApk -Force } else { $null }
-$apkOk = $false
-if ($apkItem -and -not ($apkItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $apkItem.Length -lt 50MB) {
-  $fs = [IO.File]::OpenRead($repoApk); $hdr = New-Object byte[] 2; [void]$fs.Read($hdr, 0, 2); $fs.Close()
-  $apkOk = ($hdr[0] -eq 0x50 -and $hdr[1] -eq 0x4B)
-}
-if ($apkItem -and -not $apkOk) { Write-Warning "apk\ai-pulse.apk no parece un APK válido: no se copia" }
-if ($apkOk) {
-  $installApkDir = Join-Path $installDir 'apk'
-  New-Item -ItemType Directory -Force $installApkDir | Out-Null
-  Copy-Item -LiteralPath $repoApk -Destination (Join-Path $installApkDir 'ai-pulse.apk') -Force
+# El repo lo escribe cualquier proceso del usuario: se abre una sola vez (sin permitir escritura ni borrado),
+# se valida sobre ese mismo handle (ruta final, sin enlaces, tamaño, cabecera zip) y se copia desde ahí.
+$apkDirItem = Get-Item -LiteralPath (Join-Path $repo 'apk') -Force -ErrorAction SilentlyContinue
+if ($apkDirItem -and -not ($apkDirItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Test-Path -LiteralPath $repoApk)) {
+  $fs = [IO.File]::Open($repoApk, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  try {
+    $final = (Get-Item -LiteralPath $repoApk -Force).LinkTarget
+    $item = Get-Item -LiteralPath $repoApk -Force
+    $hdr = New-Object byte[] 2; [void]$fs.Read($hdr, 0, 2)
+    $ok = -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (-not $final) -and
+          $fs.Length -lt 50MB -and $hdr[0] -eq 0x50 -and $hdr[1] -eq 0x4B
+    if ($ok) {
+      $installApkDir = Join-Path $installDir 'apk'
+      New-Item -ItemType Directory -Force $installApkDir | Out-Null
+      [void]$fs.Seek(0, 'Begin')
+      $out = [IO.File]::Create((Join-Path $installApkDir 'ai-pulse.apk'))
+      try { $fs.CopyTo($out) } finally { $out.Close() }
+    } else { Write-Warning "apk\ai-pulse.apk no parece un APK válido: no se copia" }
+  } finally { $fs.Close() }
 }
 Set-Content -LiteralPath (Join-Path $installDir 'aipulse-home.txt') -Value $repo -Encoding utf8NoBOM -NoNewline
 
