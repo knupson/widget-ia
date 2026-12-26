@@ -142,7 +142,8 @@ async fn task13_old_cookie_is_expired_and_cannot_shadow_ui_or_phone_cookie() {
         )
         .await
         .status(),
-        401
+        200,
+        "la app Android autentica su WebView con la cookie ai_pulse_token"
     );
     let cookies = format!("ai_pulse_token=old; ai_pulse_ui_v2={token}");
     assert_eq!(
@@ -898,7 +899,8 @@ async fn token_precedence_origins_proxy_and_rate_limit() {
         )
         .await
         .status(),
-        429
+        200,
+        "alcanza con que una de las claves recibidas sea válida (WebView del celular con clave vieja guardada)"
     );
     assert_eq!(
         request(&s, "GET", "/api/state?token=test-token", true, &[], "")

@@ -1526,8 +1526,13 @@
     const activeWidgetUrl =
       mob.activeWidgetUrl || tunnelWidgetUrl || lanWidgetUrl;
     const activeBase = (mob.tunnel && mob.tunnel.publicUrl) || fallbackBase;
-    const activeApkUrl =
-      mob.activeApkUrl || `${activeBase}/api/apk${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    // El APK se baja por la red local: la dirección del túnel cambia en cada reinicio y tarda en resolver.
+    // En la ventana del widget el token llega sólo dentro de las URLs que arma el servidor.
+    let apkToken = token;
+    try { apkToken = new URL(mob.lanUrl || mob.activeApkUrl || '').searchParams.get('token') || token; } catch (_) {}
+    const activeApkUrl = lanIp
+      ? `${fallbackBase}/api/apk${apkToken ? `?token=${encodeURIComponent(apkToken)}` : ''}`
+      : mob.activeApkUrl || `${activeBase}/api/apk${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 
     return {
       lanIp,

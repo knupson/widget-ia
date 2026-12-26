@@ -318,6 +318,28 @@ fn query(uri: &axum::http::Uri) -> HashMap<String, String> {
     }
     q
 }
+fn candidate_tokens(headers: &HeaderMap, q: &HashMap<String, String>) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(t) = q.get("token").filter(|s| !s.is_empty()) {
+        out.push(t.trim().to_owned());
+    }
+    if !header(headers, "x-auth-token").is_empty() {
+        out.push(header(headers, "x-auth-token").trim().into());
+    }
+    if let Some(t) = header(headers, "authorization").strip_prefix("Bearer ") {
+        out.push(t.trim().into());
+    }
+    for pair in header(headers, "cookie").split(';') {
+        let pair = pair.trim_start();
+        for name in ["ai_pulse_remote_v2=", "ai_pulse_token="] {
+            if let Some(t) = pair.strip_prefix(name).filter(|s| !s.is_empty()) {
+                out.push(decode(t.trim()));
+            }
+        }
+    }
+    out
+}
+
 fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
     if let Some(t) = q.get("token").filter(|s| !s.is_empty()) {
         return t.trim().to_owned();
@@ -339,12 +361,30 @@ fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
             return decode(t.trim());
         }
     }
+    // Cookie que pone la app Android en su WebView (ConfigStore.primeWebAuth): menor prioridad,
+    // así una cookie vieja en la ventana de la PC no tapa a ai_pulse_ui_v2.
+    for pair in header(headers, "cookie").split(';') {
+        if let Some(t) = pair
+            .trim_start()
+            .strip_prefix("ai_pulse_token=")
+            .filter(|s| !s.is_empty())
+        {
+            return decode(t.trim());
+        }
+    }
     String::new()
 }
 
 pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
     let pairing_response = req.uri().path().starts_with("/api/pair/");
-    let main_window = matches!(req.uri().path(), "/" | "/index.html") && req.method() == "GET";
+    // Sólo la ventana de la PC (loopback) borra la cookie vieja; la app del celular la usa.
+    let main_window = matches!(req.uri().path(), "/" | "/index.html")
+        && req.method() == "GET"
+        && req.headers().get("cf-connecting-ip").is_none()
+        && req
+            .extensions()
+            .get::<ConnectInfo<SocketAddr>>()
+            .is_some_and(|p| p.0.ip().is_loopback());
     let mut result = match std::panic::AssertUnwindSafe(dispatch_inner(state, req))
         .catch_unwind()
         .await
@@ -416,7 +456,12 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         .as_str()
         .unwrap_or("")
         .trim();
-    let remote_valid = token_matches(&token, expected);
+    // La ventana web del celular puede mandar una clave vieja guardada (X-Auth-Token o
+    // localStorage) junto a la cookie buena: alcanza con que una coincida.
+    let remote_valid = token_matches(&token, expected)
+        || candidate_tokens(headers, &q)
+            .iter()
+            .any(|t| token_matches(t, expected));
     // El token de UI sólo llega por cookie/header y sólo sirve en loopback.
     let local_valid = local && !q.contains_key("token") && token_matches(&token, &c.local_ui_token);
     let browser_valid = local
@@ -438,8 +483,12 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     }
     let apk_public = method == "GET" && path == "/api/apk" && lan;
     let valid = remote_valid || local_valid || browser_valid;
-    let cookie_token =
-        (remote_valid && q.get("token").is_some_and(|s| !s.is_empty())).then(|| token.clone());
+    // La cookie se emite sólo si la clave de la URL es la que coincide.
+    let cookie_token = q
+        .get("token")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && token_matches(&s.to_string(), expected))
+        .map(str::to_owned);
     let ip = if header(headers, "cf-connecting-ip").is_empty() {
         peer.clone()
     } else {
