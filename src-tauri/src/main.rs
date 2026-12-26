@@ -1556,7 +1556,7 @@ fn webview_failure_action(kind: i32, recent_relaunches: &[u64], now: u64) -> Web
         0 => {
             let recent = recent_relaunches
                 .iter()
-                .filter(|t| now.saturating_sub(**t) < WEBVIEW_RELAUNCH_WINDOW_SECS)
+                .filter(|t| **t <= now && now - **t < WEBVIEW_RELAUNCH_WINDOW_SECS)
                 .count();
             if recent < WEBVIEW_RELAUNCH_LIMIT {
                 WebviewFailureAction::Relaunch
@@ -1569,26 +1569,35 @@ fn webview_failure_action(kind: i32, recent_relaunches: &[u64], now: u64) -> Web
     }
 }
 
-fn webview_relaunch_log() -> std::path::PathBuf {
-    ai_pulse::paths::data_dir().join("webview-relaunches.txt")
+/// Elevado, el registro va al lado del exe (Program Files, sólo Administradores, como
+/// config.json): en la carpeta del usuario, un enlace haría escribir al widget elevado donde
+/// quisiera otro proceso. Sin elevar no hay frontera que cruzar.
+fn webview_relaunch_log() -> Option<std::path::PathBuf> {
+    if ai_pulse::security::is_elevated() {
+        Some(std::env::current_exe().ok()?.parent()?.join("webview-relaunches.txt"))
+    } else {
+        Some(ai_pulse::paths::data_dir().join("webview-relaunches.txt"))
+    }
 }
 
 fn read_webview_relaunches() -> Vec<u64> {
-    std::fs::read_to_string(webview_relaunch_log())
+    webview_relaunch_log()
+        .and_then(|p| std::fs::read_to_string(p).ok())
         .unwrap_or_default()
         .lines()
         .filter_map(|l| l.trim().parse().ok())
         .collect()
 }
 
-fn record_webview_relaunch(previous: &[u64], now: u64) {
+/// Devuelve false si no se pudo anotar: entonces no se reinicia, para no arriesgar un bucle.
+fn record_webview_relaunch(previous: &[u64], now: u64) -> bool {
     let mut keep: Vec<String> = previous
         .iter()
-        .filter(|t| now.saturating_sub(**t) < WEBVIEW_RELAUNCH_WINDOW_SECS)
+        .filter(|t| **t <= now && now - **t < WEBVIEW_RELAUNCH_WINDOW_SECS)
         .map(u64::to_string)
         .collect();
     keep.push(now.to_string());
-    let _ = std::fs::write(webview_relaunch_log(), keep.join("\n"));
+    webview_relaunch_log().is_some_and(|p| std::fs::write(p, keep.join("\n")).is_ok())
 }
 
 /// Si el WebView2 se cae (p. ej. por una DLL inyectada, como RivaTuner), la ventana quedaba
@@ -1619,8 +1628,11 @@ fn install_webview_crash_recovery(win: &tauri::WebviewWindow) {
                 eprintln!("[AI Pulse] WebView2 falló (kind {}): {action:?}", kind.0);
                 match action {
                     WebviewFailureAction::Relaunch => {
-                        record_webview_relaunch(&recent, now);
-                        window_control(&app, &json!({"action": "relaunch"}));
+                        if record_webview_relaunch(&recent, now) {
+                            window_control(&app, &json!({"action": "relaunch"}));
+                        } else {
+                            eprintln!("[AI Pulse] No se pudo anotar el reinicio de WebView2: no se reinicia");
+                        }
                     }
                     WebviewFailureAction::Reload => {
                         if let Some(w) = app.get_webview_window("main") {
@@ -2032,6 +2044,8 @@ mod tests {
         assert_eq!(webview_failure_action(0, &[], now), WebviewFailureAction::Relaunch);
         let three_recent = [now - 10, now - 100, now - 500];
         assert_eq!(webview_failure_action(0, &three_recent, now), WebviewFailureAction::Ignore);
+        let future = [now + 10, now + 100, now + 500];
+        assert_eq!(webview_failure_action(0, &future, now), WebviewFailureAction::Relaunch);
         let old = [now - 700, now - 800, now - 900];
         assert_eq!(webview_failure_action(0, &old, now), WebviewFailureAction::Relaunch);
     }

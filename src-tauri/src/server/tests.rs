@@ -2654,10 +2654,11 @@ fn task15_installer_manifest_android_and_frontend_invariants() {
         .unwrap();
 
     // Item 8: instalar-widget.ps1 copia <repo>\apk\ai-pulse.apk a <installDir>\apk\ai-pulse.apk después de copiar el exe.
+    // Desde 6ac5e61 la copia se hace desde el handle bloqueado del apk, no con Copy-Item.
     let ps1 = std::fs::read_to_string(root.join("scripts/instalar-widget.ps1")).unwrap();
     let copy_exe_pos = ps1.find("Copy-Item $rel $exe -Force").unwrap();
     let copy_apk_pos = ps1
-        .find("Copy-Item -LiteralPath $repoApk -Destination (Join-Path $installApkDir 'ai-pulse.apk') -Force")
+        .find("[IO.File]::Create((Join-Path $installApkDir 'ai-pulse.apk'))")
         .unwrap();
     let start_pos = ps1.find("Start-Process $exe").unwrap();
     assert!(copy_exe_pos < copy_apk_pos && copy_apk_pos < start_pos);
