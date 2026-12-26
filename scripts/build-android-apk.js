@@ -12,7 +12,9 @@ const APK_DIR = path.join(ROOT_DIR, 'apk');
 const OUT_APK = path.join(APK_DIR, 'ai-pulse.apk');
 const BUILD_DIR = path.join(APK_DIR, '.build');
 const OLD_PUBLIC_APK = path.join(ROOT_DIR, 'src', 'public', 'ai-pulse.apk');
-const CONFIG_PATH = path.join(ROOT_DIR, 'config.json');
+// El widget instalado guarda config.json junto al exe (sólo Administradores): correr elevado.
+const INSTALLED_CONFIG = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'AI Pulse Widget', 'config.json');
+const CONFIG_PATH = fs.existsSync(INSTALLED_CONFIG) ? INSTALLED_CONFIG : path.join(ROOT_DIR, 'config.json');
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
 // Fallbacks documentados: solo se usan si JAVA_HOME / ANDROID_HOME / ANDROID_SDK_ROOT no sirven

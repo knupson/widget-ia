@@ -35,6 +35,8 @@ pub struct Core {
     pub config: Config,
     pub local_ui_token: String,
     browser_code: Option<(String, i64)>,
+    /// Hasta cuándo GET /api/apk se sirve sin token a la red local (botón del widget en la PC).
+    apk_open_until: i64,
     browser_sessions: HashMap<String, i64>,
     pub claude: Box<dyn Collector>,
     pub agy: Box<dyn Collector>,
@@ -82,6 +84,7 @@ impl Core {
         let tunnel = TunnelManager::new(&config.home);
         Self {
             browser_code: None,
+            apk_open_until: 0,
             browser_sessions: HashMap::new(),
             local_ui_token: {
                 use rand::RngCore;
@@ -392,7 +395,27 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         && c.browser_sessions
             .get(&token)
             .is_some_and(|expires| now() < *expires);
-    let valid = remote_valid || local_valid || browser_valid;
+    // Tras rotar la clave, la anterior sigue sirviendo unos días SÓLO para bajar el APK nuevo
+    // desde la app (botón «Actualizar APK»), que todavía tiene la vieja.
+    let previous_valid = method == "GET"
+        && path == "/api/apk"
+        && c.config.value["previousTokenUntil"].as_i64().is_some_and(|u| now() < u)
+        && token_matches(
+            &token,
+            c.config.value["previousRemoteAuthToken"].as_str().unwrap_or("").trim(),
+        );
+    // Ventana abierta desde el widget: el APK se sirve sin token, sólo a IPs privadas de la LAN
+    // (nunca por el túnel, que llega con cf-connecting-ip).
+    let apk_window = method == "GET"
+        && path == "/api/apk"
+        && now() < c.apk_open_until
+        && header(headers, "cf-connecting-ip").is_empty()
+        && header(headers, "x-forwarded-for").is_empty()
+        && peer
+            .trim_start_matches("::ffff:")
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_private());
+    let valid = remote_valid || local_valid || browser_valid || previous_valid || apk_window;
     let cookie_token =
         (remote_valid && q.get("token").is_some_and(|s| !s.is_empty())).then(|| token.clone());
     let ip = if header(headers, "cf-connecting-ip").is_empty() {
@@ -635,6 +658,10 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         };
         let mut c = state.write().await;
         let result = match path {
+            "/api/apk/open" => {
+                c.apk_open_until = now() + 300_000;
+                json!({"ok":true,"until":c.apk_open_until})
+            }
             "/api/config" => {
                 let prev = c.config.value.clone();
                 if let Err(error) = c.config.apply_http(&mut body) {

@@ -2612,6 +2612,14 @@
       openQrMode('apk');
     });
 
+    document.getElementById('btn-apk-open')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const r = await apiPost('/api/apk/open');
+      if (!r || !r.ok) return;
+      const hasta = new Date(r.until).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+      btn.textContent = `✅ Abierto hasta ${hasta}: en el celu: ⚙️ Red → ⬇️ Actualizar APK`;
+    });
+
     document.getElementById('btn-qr-app')?.addEventListener('click', () => {
       openQrMode('app');
     });
