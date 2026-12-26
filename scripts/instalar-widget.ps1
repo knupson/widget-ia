@@ -61,10 +61,14 @@ $apkDirItem = Get-Item -LiteralPath (Join-Path $repo 'apk') -Force -ErrorAction 
 if ($apkDirItem -and -not ($apkDirItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Test-Path -LiteralPath $repoApk)) {
   $fs = [IO.File]::Open($repoApk, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
   try {
-    $final = (Get-Item -LiteralPath $repoApk -Force).LinkTarget
-    $item = Get-Item -LiteralPath $repoApk -Force
+    # Ruta final del handle abierto: cubre enlaces en cualquier carpeta del camino, no sólo en el archivo.
+    Add-Type -Namespace AiPulse -Name Fh -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle h, System.Text.StringBuilder p, uint n, uint f);'
+    $sb = New-Object System.Text.StringBuilder 1024
+    [void][AiPulse.Fh]::GetFinalPathNameByHandleW($fs.SafeFileHandle, $sb, 1024, 0)
+    $final = $sb.ToString() -replace '^\\\\\?\\', ''
+    $expected = [IO.Path]::GetFullPath($repoApk)
     $hdr = New-Object byte[] 2; [void]$fs.Read($hdr, 0, 2)
-    $ok = -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (-not $final) -and
+    $ok = ($final -ieq $expected) -and
           $fs.Length -lt 50MB -and $hdr[0] -eq 0x50 -and $hdr[1] -eq 0x4B
     if ($ok) {
       $installApkDir = Join-Path $installDir 'apk'
