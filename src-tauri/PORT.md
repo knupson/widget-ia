@@ -22,7 +22,7 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
    (default en debug) jamás manda `/api/admin/handover`.
 8. No matar procesos `node`, `electron` ni `AI Pulse Widget`.
 
-## Seguridad (tarea 12)
+## Seguridad (tareas 12 y 13)
 
 - PowerShell se resuelve con `GetSystemDirectoryW` y recibe los scripts por stdin;
   nunca se escriben scripts temporales para ejecutarlos.
@@ -34,12 +34,44 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
   se conserva la comprobación SHA256 publicada y se rechazan enlaces de descarga.
 - El token local de UI es aleatorio por proceso, sólo vive en memoria y se inyecta
   como cookie de sesión en el preload de la ventana principal. Nunca se entrega
-  por HTTP. Abrir el navegador transmite el token remoto por fragmento de URL.
+  por HTTP. El navegador recibe un código aleatorio de un solo uso (60 s) por
+  fragmento y lo canjea por POST por una cookie HttpOnly de sesión independiente.
+  El token persistente no se incluye al abrir el navegador.
 - Toda mutación HTTP exige token, incluso desde loopback. La única excepción es
   `POST /api/hooks/event` local, que sólo registra eventos. Las lecturas públicas
   y SSE ocultan secretos y URLs de emparejamiento; el manifest público no lleva token.
 - Foco, respuestas y acciones rápidas resuelven sus destinos desde el snapshot
   por identificador de sesión; ignoran PID y metadatos de destino del pedido.
+
+- Elevado, `config.json` vive junto al ejecutable instalado en Program Files. Si
+  falta, se migra una sola vez desde el home anterior; luego el repo puede ser
+  reemplazado sin alterar la configuración instalada. El home apuntado por
+  `aipulse-home.txt` sólo aporta assets y la ruta del hook. En desarrollo se
+  conserva la ubicación anterior. Los datos de `~/.claude/ai-pulse` nunca se ejecutan.
+- Elevado se ignoran todas las variables `AIPULSE_*`, incluso HOME, PORT,
+  DATA_DIR, SANDBOX y NO_HANDOVER. Al inicio se eliminan además `WEBVIEW2_*`,
+  las variables de profiler de COR/CORECLR/DOTNET, `COMPLUS_*` y los startup hooks.
+- PowerShell elevado usa `env_clear()`, PATH de HKLM expandido sólo con valores
+  de máquina, PSModulePath de sistema y TEMP/TMP en Windows\Temp; nunca usa
+  perfiles, módulos ni compilación temporal elegidos mediante HKCU. Los scripts
+  embebidos no lanzan ejecutables. Las URLs http/https se abren mediante Explorer
+  absoluto con el token no elevado del shell. No hay lanzamientos elevados de
+  binarios del usuario ni del repo.
+- Los hijos des-elevados reciben `CreateEnvironmentBlock` del token del shell
+  más los overrides explícitos del caller. Un mutex protege los pipes heredables;
+  se cierran los extremos del hijo inmediatamente después del spawn. Un Job con
+  KILL_ON_JOB_CLOSE termina todo el árbol al cancelar o vencer el timeout.
+- Antes del handover se verifica con GetExtendedTcpTable y QueryFullProcessImageNameW
+  el PID del listener y del socket conectado. Elevado exige el mismo ejecutable
+  instalado; ante dudas no envía el bearer y mantiene los reintentos existentes.
+- `/api/sessions/messages` exige token incluso en loopback. La UI usa la cookie
+  `ai_pulse_ui_v2`; el navegador y el teléfono usan cookies distintas. Las respuestas
+  de la ventana principal expiran la cookie antigua `ai_pulse_token`.
+- El hook local abierto admite hasta 16 KiB y conserva como máximo 200 overrides,
+  desalojando el más antiguo. Los avisos derivados de eventos sin autenticar llevan
+  «no verificado» tanto en el toast como en ntfy, incluso sin texto privado.
+- Las pruebas inyectan la política de elevación; no requieren ni suponen que la
+  consola de tests esté elevada. Sólo usan fixtures para configuración y secretos.
 
 ## Arquitectura
 
@@ -47,7 +79,8 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
 - `src/server/`: HTTP (axum) con las mismas rutas que `src/server.js`, SSE en `/api/stream`,
   archivos estáticos de `src/public` embebidos con `rust-embed`.
 - `src/config.rs`: carga/guardado de `config.json` igual que `server.js` (`AIPULSE_HOME` o la
-  carpeta que contiene `config.example.json`, buscada hacia arriba desde el exe y el cwd).
+  carpeta que contiene `config.example.json`, buscada hacia arriba desde el exe y el cwd
+  en desarrollo; junto al exe instalado cuando corre elevado).
 - `src/collectors/*`, `src/services/*`: un archivo por módulo JS.
 - Estado compartido: `Arc<AppState>` con `tokio::sync::RwLock`.
 
@@ -60,7 +93,7 @@ copia aparte en otro puerto (nunca el 19876 en uso).
 
 Otras sesiones de Claude dependen del widget vivo y de `~/.claude/settings.json`.
 
-- Toda ruta bajo `~/.claude/ai-pulse` sale de `paths::data_dir()`: env `AIPULSE_DATA_DIR` si está.
+- Toda ruta bajo `~/.claude/ai-pulse` sale de `paths::data_dir()`: env `AIPULSE_DATA_DIR` si está y el proceso no corre elevado.
 - Con `AIPULSE_SANDBOX=1`: `hooksManager` escribe en `<data_dir>/sandbox/claude-settings.json` y
   `<data_dir>/sandbox/gemini-hooks.json` en vez de `~/.claude/settings.json` / `~/.gemini/...`;
   ntfy, túnel, ssh remoto, notificaciones de escritorio y sonidos quedan apagados;

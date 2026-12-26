@@ -265,3 +265,17 @@ async fn local_addresses_cache_empty_results_run_outside_lock_and_use_native_ffi
         assert!(entry["priority"].is_number());
     }
 }
+#[test]
+fn task13_unverified_push_stays_marked_with_private_text_disabled() {
+    let cfg = serde_json::json!({"ntfyTopic":"fixture-topic","ntfyEnabled":true});
+    for include in [false, true] {
+        let mut cfg = cfg.clone();
+        cfg["ntfyIncludeText"] = serde_json::json!(include);
+        let alert = serde_json::json!({"alertType":"waiting_approval","unverifiedHook":true,"message":"Permiso"});
+        let (_, headers, body) = super::outbound_push(&cfg, &alert, "").unwrap();
+        assert!(headers
+            .iter()
+            .any(|(k, v)| *k == "Title" && v.contains("no verificado")));
+        assert!(body.contains("no verificado"));
+    }
+}

@@ -273,6 +273,10 @@ impl Collector for ClaudeCollector {
                 .max(n(&p["lastTimestampMs"])) as i64;
             let h = &hooks[&id];
             let age = now - n(&p["lastTimestampMs"]) as i64;
+            let hook_applies = open
+                && truthy(h)
+                && now - (n(&h["timestamp"]) as i64) < 5 * MINUTE
+                && (p.is_null() || n(&p["lastTimestampMs"]) <= n(&h["timestamp"]));
             let state = if !open {
                 "closed"
             } else if truthy(h)
@@ -340,6 +344,9 @@ impl Collector for ClaudeCollector {
                 tokens[k] = json!(n(&p[src]));
             }
             let mut v = json!({"id":format!("claude:{id}"),"sessionId":id,"pid":a["pid"],"provider":"claude","providerLabel":if a["entrypoint"]=="app"{"Claude App"}else{"Claude"},"surface":pick(&[&a["entrypoint"],&json!("cli")]),"model":pick(&[&p["lastModel"],&json!("claude")]),"context":if open{p["context"].clone()}else{Value::Null},"gitBranch":s(&p["gitBranch"]),"isOpen":open,"isSubagent":false,"isHeadless":s(&a["entrypoint"]).starts_with("sdk"),"state":state,"stateLabel":state_label(state),"backgroundTasksCount":if truthy(&p["activeBgCommand"]){1}else{0},"title":title,"projectName":if workspace.is_empty(){"Proyecto Claude"}else{Path::new(workspace).file_name().and_then(|v|v.to_str()).unwrap_or("")},"workspace":workspace,"updatedAt":updated,"turns":n(&p["turns"]),"lastMessage":pick(&[&h["message"],&p["lastAssistantText"],&p["lastUserText"],&json!("")]),"currentAction":action,"tokens":tokens});
+            if hook_applies && h["unverified"] == true {
+                v["unverifiedHook"] = json!(true);
+            }
             if !a.is_null() && a.get("pid").is_none() {
                 v.as_object_mut().unwrap().remove("pid");
             }

@@ -197,6 +197,23 @@ fn collect_live_pid_hooks_background_and_closed() {
     assert!(data.sessions[0]["context"].is_null());
 }
 
+#[test]
+fn task13_hook_provenance_expires_with_the_override() {
+    let (_dir, c) = fixture();
+    let time = chrono::Utc::now().timestamp_millis();
+    write(
+        &c.home.join(".claude/sessions/live.json"),
+        &json!({"sessionId":"live","pid":std::process::id(),"status":"idle","updatedAt":time}),
+    );
+    let hooks = json!({"live":{"state":"waiting_approval","timestamp":time,"unverified":true}});
+    let fresh = c.collect(&json!({}), &hooks, time);
+    assert_eq!(fresh.sessions[0]["unverifiedHook"], true);
+    let stale = c.collect(&json!({}), &hooks, time + 5 * MINUTE);
+    assert!(stale.sessions[0].get("unverifiedHook").is_none());
+    let ordinary = c.collect(&json!({}), &json!({}), time);
+    assert!(ordinary.sessions[0].get("unverifiedHook").is_none());
+}
+
 fn assert_json(actual: &Value, expected: &Value, at: &str) {
     match (actual, expected) {
         (Value::Number(a), Value::Number(b)) => assert_eq!(a.as_f64(), b.as_f64(), "{at}"),

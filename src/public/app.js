@@ -3,7 +3,7 @@
    Diseño Naranja / Ocre / Negro + Telemetría Dual Claude & AGY
    ========================================================= */
 
-(function () {
+(async function () {
   const isElectron = Boolean(window.electronAPI);
   const urlParams = new URLSearchParams(window.location.search);
   const isAndroidWidgetMode = urlParams.get('mode') === 'widget';
@@ -12,9 +12,15 @@
   let deepLinkSessionId = urlParams.get('session') || '';
 
   // Token de autenticación remota (persiste en localStorage si se abrió con ?token=...)
-  const fragmentToken = new URLSearchParams(window.location.hash.slice(1)).get('token') || '';
-  let remoteAuthToken = isElectron ? '' : fragmentToken || urlParams.get('token') || '';
-  if (fragmentToken) history.replaceState(null, '', window.location.pathname + window.location.search);
+  const browserCode = new URLSearchParams(window.location.hash.slice(1)).get('code') || '';
+  let remoteAuthToken = isElectron ? '' : urlParams.get('token') || '';
+  if (browserCode) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    try {
+      localStorage.removeItem('aiPulseAuthToken');
+      await fetch('/api/auth/browser', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: browserCode }) });
+    } catch {}
+  }
   try {
     if (remoteAuthToken) {
       localStorage.setItem('aiPulseAuthToken', remoteAuthToken);
@@ -321,7 +327,7 @@
     try {
       const headers = {};
       if (remoteAuthToken) headers['X-Auth-Token'] = remoteAuthToken;
-      const res = await fetch(withAuthUrl(endpoint), { headers });
+      const res = await fetch(withAuthUrl(endpoint), { headers, credentials: 'same-origin' });
       if (res.status === 401) {
         showAuthModal();
         return { ok: false, unauthorized: true };
@@ -3017,8 +3023,7 @@
     };
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
-    setupEventListeners();
-    connectRealtimeStream();
-  });
+  const initialize = () => { setupEventListeners(); connectRealtimeStream(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize);
+  else initialize();
 })();

@@ -34,6 +34,8 @@ pub type WindowCallback = Arc<dyn Fn(&Value) -> Value + Send + Sync>;
 pub struct Core {
     pub config: Config,
     pub local_ui_token: String,
+    browser_code: Option<(String, i64)>,
+    browser_sessions: HashMap<String, i64>,
     pub claude: Box<dyn Collector>,
     pub agy: Box<dyn Collector>,
     pub codex: Box<dyn Collector>,
@@ -79,6 +81,8 @@ impl Core {
         let hooks = HooksManager::new(&config.home);
         let tunnel = TunnelManager::new(&config.home);
         Self {
+            browser_code: None,
+            browser_sessions: HashMap::new(),
             local_ui_token: {
                 use rand::RngCore;
                 let mut bytes = [0u8; 32];
@@ -120,6 +124,29 @@ impl Core {
             standalone,
             shutdown,
         }
+    }
+    pub fn issue_browser_code(&mut self, time: i64) -> String {
+        let code = uuid::Uuid::new_v4().simple().to_string();
+        self.browser_code = Some((code.clone(), time + 60_000));
+        code
+    }
+    fn exchange_browser_code(&mut self, code: &str, time: i64) -> Option<String> {
+        if !self
+            .browser_code
+            .as_ref()
+            .is_some_and(|(expected, expires)| time < *expires && token_matches(code, expected))
+        {
+            return None;
+        }
+        self.browser_code.take();
+        self.browser_sessions.retain(|_, expires| time < *expires);
+        if self.browser_sessions.len() >= 32 {
+            self.browser_sessions.clear();
+        }
+        let session = uuid::Uuid::new_v4().simple().to_string();
+        self.browser_sessions
+            .insert(session.clone(), time + 86_400_000);
+        Some(session)
     }
     pub fn stop(&mut self) {
         self.codex.stop();
@@ -227,7 +254,7 @@ fn json_response(
 fn cookie(res: &mut Response<Body>, token: Option<&str>) {
     if let Some(t) = token {
         if let Ok(v) = format!(
-            "ai_pulse_token={}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict",
+            "ai_pulse_remote_v2={}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict",
             urlencoding::encode(t)
         )
         .parse()
@@ -279,7 +306,9 @@ fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
     for pair in header(headers, "cookie").split(';') {
         if let Some(t) = pair
             .trim_start()
-            .strip_prefix("ai_pulse_token=")
+            .strip_prefix("ai_pulse_ui_v2=")
+            .or_else(|| pair.trim_start().strip_prefix("ai_pulse_remote_v2="))
+            .or_else(|| pair.trim_start().strip_prefix("ai_pulse_browser_v2="))
             .filter(|s| !s.is_empty())
         {
             return decode(t.trim());
@@ -289,7 +318,8 @@ fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
 }
 
 pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
-    match std::panic::AssertUnwindSafe(dispatch_inner(state, req))
+    let main_window = matches!(req.uri().path(), "/" | "/index.html") && req.method() == "GET";
+    let mut result = match std::panic::AssertUnwindSafe(dispatch_inner(state, req))
         .catch_unwind()
         .await
     {
@@ -300,7 +330,16 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
             None,
             0,
         ),
+    };
+    if main_window {
+        result.headers_mut().append(
+            "set-cookie",
+            "ai_pulse_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
+                .parse()
+                .unwrap(),
+        );
     }
+    result
 }
 async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     let (parts, body) = req.into_parts();
@@ -349,7 +388,11 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     let remote_valid = token_matches(&token, expected);
     // El token de UI sólo llega por cookie/header y sólo sirve en loopback.
     let local_valid = local && !q.contains_key("token") && token_matches(&token, &c.local_ui_token);
-    let valid = remote_valid || local_valid;
+    let browser_valid = local
+        && c.browser_sessions
+            .get(&token)
+            .is_some_and(|expires| now() < *expires);
+    let valid = remote_valid || local_valid || browser_valid;
     let cookie_token =
         (remote_valid && q.get("token").is_some_and(|s| !s.is_empty())).then(|| token.clone());
     let ip = if header(headers, "cf-connecting-ip").is_empty() {
@@ -366,9 +409,14 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     }
     let hook_ingestion = local && method == "POST" && path == "/api/hooks/event";
     let mutation = matches!(method, "POST" | "PUT" | "DELETE" | "PATCH");
+    let browser_exchange = local && method == "POST" && path == "/api/auth/browser";
     if !hook_ingestion
+        && !browser_exchange
         && path.starts_with("/api/")
-        && (!local || mutation || !header(headers, "origin").is_empty())
+        && (!local
+            || mutation
+            || path == "/api/sessions/messages"
+            || !header(headers, "origin").is_empty())
         && !valid
     {
         let limited = c
@@ -388,6 +436,33 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
             Some(headers),
             port,
         );
+    }
+    if browser_exchange {
+        drop(c);
+        let Ok(bytes) = to_bytes(body, 1024).await else {
+            return response(413, None, "Cuerpo demasiado grande");
+        };
+        let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        let mut c = state.write().await;
+        return if let Some(session) =
+            c.exchange_browser_code(body["code"].as_str().unwrap_or(""), now())
+        {
+            let mut r = json_response(200, json!({"ok":true}), Some(headers), port);
+            r.headers_mut().insert(
+                "set-cookie",
+                format!("ai_pulse_browser_v2={session}; Path=/; HttpOnly; SameSite=Strict")
+                    .parse()
+                    .unwrap(),
+            );
+            r
+        } else {
+            json_response(
+                401,
+                json!({"ok":false,"requiresAuth":true}),
+                Some(headers),
+                port,
+            )
+        };
     }
     if c.snapshot.is_null() {
         c.refresh(false, time);
@@ -528,7 +603,16 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         // No mantener el lock mientras un cliente transmite el cuerpo.
         drop(c);
         let mut body = if parses {
-            match to_bytes(body, 256 * 1024).await {
+            match to_bytes(
+                body,
+                if hook_ingestion {
+                    16 * 1024
+                } else {
+                    256 * 1024
+                },
+            )
+            .await
+            {
                 Ok(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap_or_else(|_| json!({})),
                 Err(_) => {
                     let mut r = response(
@@ -599,7 +683,7 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                 json!({"ok":true,"hooksStatus":c.hooks_status})
             }
             "/api/hooks/event" => {
-                handle_hook(&mut c, &body);
+                handle_hook(&mut c, &body, !valid);
                 json!({"ok":true})
             }
             "/api/remote/report" => {
@@ -847,7 +931,7 @@ fn static_response(path: &str, token: Option<&str>) -> Response<Body> {
         response(404, None, "Not found")
     }
 }
-fn handle_hook(c: &mut Core, body: &Value) {
+fn handle_hook(c: &mut Core, body: &Value, unverified: bool) {
     let provider = fallback(&body["provider"], json!("claude"));
     let p = &body["payload"];
     let hint = fallback(
@@ -868,7 +952,17 @@ fn handle_hook(c: &mut Core, body: &Value) {
             "waiting_input"
         };
         if !id.is_empty() {
-            c.hook_overrides[id] = json!({"state":state,"message":text(&msg).chars().take(240).collect::<String>(),"timestamp":now()});
+            let overrides = c.hook_overrides.as_object_mut().unwrap();
+            if !overrides.contains_key(id) && overrides.len() >= 200 {
+                if let Some(oldest) = overrides
+                    .iter()
+                    .min_by_key(|(_, v)| v["timestamp"].as_i64().unwrap_or(0))
+                    .map(|(k, _)| k.clone())
+                {
+                    overrides.remove(&oldest);
+                }
+            }
+            c.hook_overrides[id] = json!({"unverified":unverified,"state":state,"message":text(&msg).chars().take(240).collect::<String>(),"timestamp":now()});
         }
         c.refresh(true, now());
         if let Some(s) = c.snapshot["sessions"]
@@ -878,6 +972,10 @@ fn handle_hook(c: &mut Core, body: &Value) {
             .find(|s| s["sessionId"] == id || s["id"] == format!("claude:{id}"))
             .cloned()
         {
+            let mut s = s;
+            if unverified {
+                s["unverifiedHook"] = json!(true);
+            }
             c.alert(&s, state, &msg, now());
         }
     } else if provider == "agy" || truthy(&p["conversationId"]) {
@@ -895,6 +993,10 @@ fn handle_hook(c: &mut Core, body: &Value) {
             } else {
                 json!("")
             };
+            let mut s = s;
+            if unverified {
+                s["unverifiedHook"] = json!(true);
+            }
             c.alert(&s, "waiting_input", &msg, now());
         }
     }
@@ -1033,6 +1135,19 @@ pub fn handover_allowed(debug: bool, no_handover: Option<&str>) -> bool {
     !debug && no_handover != Some("1")
 }
 
+async fn send_handover(port: u16, token: &str, verify: impl FnOnce(u16, u16) -> bool) {
+    use tokio::io::AsyncWriteExt;
+    // Primero conectar sin credenciales y verificar ambos extremos antes de enviar.
+    let _ = tokio::time::timeout(Duration::from_secs(1), async {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        let client_port = stream.local_addr()?.port();
+        if verify(port, client_port) && !token.contains(['\r', '\n']) {
+            stream.write_all(format!("POST /api/admin/handover HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await?;
+        }
+        Ok::<_, std::io::Error>(())
+    }).await;
+}
+
 pub async fn request_handover_and_retry_bind(
     host: &str,
     port: u16,
@@ -1040,17 +1155,10 @@ pub async fn request_handover_and_retry_bind(
     interval: Duration,
     timeout: Duration,
 ) -> Option<tokio::net::TcpListener> {
-    if let Ok(client) = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_millis(1000))
-        .build()
-    {
-        let _ = client
-            .post(format!("http://127.0.0.1:{port}/api/admin/handover"))
-            .bearer_auth(token)
-            .send()
-            .await;
-    }
+    send_handover(port, token, |port, client| {
+        crate::security::trusted_listener(port, client).unwrap_or(false)
+    })
+    .await;
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
         tokio::time::sleep(interval).await;
@@ -1079,7 +1187,9 @@ pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
             if handover_allowed(
                 cfg!(debug_assertions),
-                std::env::var("AIPULSE_NO_HANDOVER").ok().as_deref(),
+                crate::security::aipulse_env("AIPULSE_NO_HANDOVER")
+                    .as_ref()
+                    .and_then(|v| v.to_str()),
             ) {
                 request_handover_and_retry_bind(
                     &host,

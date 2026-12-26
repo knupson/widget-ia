@@ -55,10 +55,7 @@ pub fn defaults() -> Value {
 
 pub fn strip_verbatim_prefix(raw: &str) -> String {
     let s = raw.trim();
-    if let Some(rest) = s
-        .strip_prefix(r"\\?\")
-        .or_else(|| s.strip_prefix("//?/"))
-    {
+    if let Some(rest) = s.strip_prefix(r"\\?\").or_else(|| s.strip_prefix("//?/")) {
         if rest.len() >= 4
             && rest[..3].eq_ignore_ascii_case("UNC")
             && matches!(rest.as_bytes()[3], b'\\' | b'/')
@@ -146,8 +143,15 @@ pub fn discover_home(home: Option<PathBuf>, exe: &Path, cwd: &Path) -> anyhow::R
 }
 
 pub fn resolve_home() -> anyhow::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    if crate::security::is_elevated() {
+        let raw = std::fs::read_to_string(exe.parent().unwrap().join("aipulse-home.txt"))?;
+        let home = PathBuf::from(raw.trim().trim_start_matches('\u{feff}'));
+        anyhow::ensure!(home.is_absolute(), "Home instalado inválido");
+        return Ok(normalize_path(&home));
+    }
     discover_home(
-        std::env::var_os("AIPULSE_HOME").map(PathBuf::from),
+        crate::security::aipulse_env("AIPULSE_HOME").map(PathBuf::from),
         &std::env::current_exe()?,
         &std::env::current_dir()?,
     )
@@ -160,20 +164,116 @@ pub struct Config {
     path: PathBuf,
     runtime_port: Option<u16>,
 }
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+    #[test]
+    fn elevated_config_migrates_once_and_ignores_repo_and_port_afterward() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("repo");
+        let install = dir.path().join("install");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&install).unwrap();
+        std::fs::write(
+            home.join("config.json"),
+            r#"{"remoteAuthToken":"migration","port":12345}"#,
+        )
+        .unwrap();
+        let exe = install.join("ai-pulse.exe");
+        let mut cfg = Config::load_for_policy(home.clone(), &exe, Some("1"), true).unwrap();
+        assert_eq!(cfg.path, install.join("config.json"));
+        assert_eq!(cfg.port().unwrap(), 12345);
+        assert_eq!(cfg.value["remoteAuthToken"], "migration");
+        cfg.value["remoteAuthToken"] = json!("installed");
+        cfg.save();
+        // El atacante puede reemplazar el repo entero, pero ya no es fuente de secretos.
+        std::fs::rename(&home, dir.path().join("old-repo")).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(
+            home.join("config.json"),
+            r#"{"remoteAuthToken":"attacker"}"#,
+        )
+        .unwrap();
+        let cfg = Config::load_for_policy(home, &exe, Some("2"), true).unwrap();
+        assert_eq!(cfg.value["remoteAuthToken"], "installed");
+    }
+    #[test]
+    fn config_policy_supports_dev_and_fresh_install_without_actual_elevation() {
+        for elevated in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path().join("repo");
+            let install = dir.path().join("install");
+            std::fs::create_dir_all(&home).unwrap();
+            std::fs::create_dir_all(&install).unwrap();
+            let cfg = Config::load_for_policy(
+                home.clone(),
+                &install.join("ai-pulse.exe"),
+                Some("0"),
+                elevated,
+            )
+            .unwrap();
+            assert_eq!(
+                cfg.path,
+                if elevated {
+                    install.join("config.json")
+                } else {
+                    home.join("config.json")
+                }
+            );
+            assert!(cfg.path.is_file());
+            if !elevated {
+                assert_eq!(cfg.port().unwrap(), 0);
+            }
+        }
+    }
+}
 impl Config {
     pub fn load() -> anyhow::Result<Self> {
+        let elevated = crate::security::is_elevated();
+        let exe = std::env::current_exe()?;
         let home = resolve_home()?;
-        let port = std::env::var("AIPULSE_PORT").ok();
-        // El desarrollo nunca usa el puerto del widget instalado.
-        Self::load_at(
-            home.join("config.json"),
+        let port =
+            crate::security::aipulse_env("AIPULSE_PORT").map(|v| v.to_string_lossy().into_owned());
+        Self::load_for_policy(
             home,
+            &exe,
             port.as_deref().or(if cfg!(debug_assertions) {
                 Some("19877")
             } else {
                 None
             }),
+            elevated,
         )
+    }
+    pub fn load_for_policy(
+        home: PathBuf,
+        exe: &Path,
+        port: Option<&str>,
+        elevated: bool,
+    ) -> anyhow::Result<Self> {
+        let path = if elevated {
+            exe.parent()
+                .ok_or_else(|| anyhow::anyhow!("Exe sin directorio"))?
+                .join("config.json")
+        } else {
+            home.join("config.json")
+        };
+        if elevated && !path.exists() {
+            let legacy = home.join("config.json");
+            if legacy.is_file() {
+                // Crear una sola vez; jamás sobrescribir una configuración instalada.
+                use std::io::Write;
+                let bytes = std::fs::read(legacy)?;
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&path)?;
+                file.write_all(&bytes)?;
+                file.sync_all()?;
+            }
+        }
+        Self::load_at(path, home, if elevated { None } else { port })
     }
     pub fn load_at(path: PathBuf, home: PathBuf, port: Option<&str>) -> anyhow::Result<Self> {
         let mut value = defaults();

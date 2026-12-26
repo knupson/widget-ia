@@ -146,6 +146,7 @@ fn fatal_exit(message: &str) -> ! {
     fatal_exit_with_mode(message, is_headless_args(std::env::args()))
 }
 
+#[cfg(test)]
 fn load_config_or_error(
     home: Option<std::path::PathBuf>,
     exe: &std::path::Path,
@@ -157,6 +158,7 @@ fn load_config_or_error(
     Config::load_at(resolved.join("config.json"), resolved, port).map_err(|e| (1, e.to_string()))
 }
 
+#[cfg(test)]
 fn run_headless_start(
     home: Option<std::path::PathBuf>,
     exe: &std::path::Path,
@@ -169,22 +171,7 @@ fn run_headless_start(
 }
 
 fn load_runtime_config() -> Config {
-    let exe = std::env::current_exe().unwrap_or_default();
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let port = std::env::var("AIPULSE_PORT").ok();
-    match load_config_or_error(
-        std::env::var_os("AIPULSE_HOME").map(std::path::PathBuf::from),
-        &exe,
-        &cwd,
-        port.as_deref().or(if cfg!(debug_assertions) {
-            Some("19877")
-        } else {
-            None
-        }),
-    ) {
-        Ok(cfg) => cfg,
-        Err((_, msg)) => fatal_exit(&msg),
-    }
+    Config::load().unwrap_or_else(|e| fatal_exit(&e.to_string()))
 }
 
 struct AppState {
@@ -950,8 +937,11 @@ fn open_external(url: String, app: tauri::AppHandle) -> bool {
     if !valid_external(raw) {
         return false;
     }
-    let _ = app.opener().open_url(raw, None::<&str>);
-    true
+    if ai_pulse::security::is_elevated() {
+        ai_pulse::security::open_url_unelevated(raw).is_ok()
+    } else {
+        app.opener().open_url(raw, None::<&str>).is_ok()
+    }
 }
 #[tauri::command]
 fn copy_text(text: String, app: tauri::AppHandle) -> Result<bool, String> {
@@ -1320,6 +1310,11 @@ fn notification_text(alert: &Value) -> (String, String) {
         "waiting_approval" => format!("⚠️ Permiso requerido · {}", field("projectName")),
         _ => format!("✅ Terminó y espera respuesta · {}", field("projectName")),
     };
+    let title = if alert["unverifiedHook"] == true {
+        format!("[no verificado] {title}")
+    } else {
+        title
+    };
     let body = if kind == "quota_threshold" {
         field("message").to_owned()
     } else {
@@ -1514,9 +1509,7 @@ unsafe extern "system" fn main_window_proc(
     if prev != 0 {
         let proc_fn: windows::Win32::UI::WindowsAndMessaging::WNDPROC =
             Some(std::mem::transmute(prev));
-        windows::Win32::UI::WindowsAndMessaging::CallWindowProcW(
-            proc_fn, hwnd, msg, wparam, lparam,
-        )
+        windows::Win32::UI::WindowsAndMessaging::CallWindowProcW(proc_fn, hwnd, msg, wparam, lparam)
     } else {
         windows::Win32::UI::WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam)
     }
@@ -1786,15 +1779,17 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 toggle_manual(app, hide);
             }
             "browser" => {
+                let backend = app.state::<AppState>().backend.clone();
+                let code = tauri::async_runtime::block_on(async {
+                    backend
+                        .write()
+                        .await
+                        .issue_browser_code(chrono::Utc::now().timestamp_millis())
+                });
                 open_external(
                     format!(
-                        "http://localhost:{}?mode=web#token={}",
-                        app.state::<AppState>().port,
-                        urlencoding::encode(
-                            app.state::<AppState>().config.lock().unwrap()["remoteAuthToken"]
-                                .as_str()
-                                .unwrap_or("")
-                        )
+                        "http://localhost:{}?mode=web#code={code}",
+                        app.state::<AppState>().port
                     ),
                     app.clone(),
                 );
@@ -1826,6 +1821,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 fn main() {
+    ai_pulse::security::scrub_environment(ai_pulse::security::is_elevated());
     if std::env::args().any(|a| a == "--start-desktop") {
         if let Err(error) = start_electron::launch_desktop() {
             eprintln!("No se pudo iniciar AI Pulse Widget: {error}");
@@ -1835,19 +1831,14 @@ fn main() {
     }
     let headless = is_headless_args(std::env::args());
     if headless {
-        let exe = std::env::current_exe().unwrap_or_default();
-        let cwd = std::env::current_dir().unwrap_or_default();
-        let port = std::env::var("AIPULSE_PORT").ok();
-        let running = match run_headless_start(
-            std::env::var_os("AIPULSE_HOME").map(std::path::PathBuf::from),
-            &exe,
-            &cwd,
-            port.as_deref().or(if cfg!(debug_assertions) {
-                Some("19877")
-            } else {
-                None
-            }),
-        ) {
+        let running = match Config::load()
+            .map_err(|e| (1, e.to_string()))
+            .and_then(|config| {
+                tauri::async_runtime::block_on(async {
+                    server::start(server::Core::new(config, true)).await
+                })
+                .map_err(|e| (1, e.to_string()))
+            }) {
             Ok(r) => r,
             Err((code, msg)) => {
                 eprintln!("[AI Pulse] {msg}");
@@ -2056,7 +2047,11 @@ mod tests {
             return Some(j);
         }
         if bytes.get(i) == Some(&b'r') || bytes.get(i..i + 2) == Some(b"br") {
-            let start = if bytes.get(i) == Some(&b'b') { i + 2 } else { i + 1 };
+            let start = if bytes.get(i) == Some(&b'b') {
+                i + 2
+            } else {
+                i + 1
+            };
             let mut hashes = 0usize;
             while bytes.get(start + hashes) == Some(&b'#') {
                 hashes += 1;
@@ -2376,7 +2371,12 @@ mod tests {
             },
             &monitors
         ));
-        for offscreen in [(-32000., -32000.), (-800., 50.), (6000., 100.), (100., 3000.)] {
+        for offscreen in [
+            (-32000., -32000.),
+            (-800., 50.),
+            (6000., 100.),
+            (100., 3000.),
+        ] {
             assert!(!should_persist_user_move(
                 MoveCheck {
                     position: offscreen,
@@ -2450,10 +2450,10 @@ mod tests {
     #[test]
     fn task9_relaunch_stops_backend_before_restart() {
         let d = tempfile::tempdir().unwrap();
-        let cfg = Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("0"))
-            .unwrap();
-        let running = tauri::async_runtime::block_on(server::start(server::Core::new(cfg, false)))
-            .unwrap();
+        let cfg =
+            Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("0")).unwrap();
+        let running =
+            tauri::async_runtime::block_on(server::start(server::Core::new(cfg, false))).unwrap();
         let state = running.state.clone();
         let mut wait_opt = Some(running);
         let mut order = Vec::new();
@@ -2705,10 +2705,7 @@ mod tests {
         let Some(close_idx) = code.find("CloseMainWindow()") else {
             return false;
         };
-        let Some(wait_idx) = code[close_idx..]
-            .find("5000")
-            .map(|rel| close_idx + rel)
-        else {
+        let Some(wait_idx) = code[close_idx..].find("5000").map(|rel| close_idx + rel) else {
             return false;
         };
         let Some(force_idx) = code[wait_idx..]
@@ -2786,7 +2783,8 @@ mod tests {
             0.
         );
         // Una ventana en primario en x=1300 (que antes caía en 1280..3840 del secundario mal escalado) se queda en primario
-        let on_primary = resolve_initial_pill_bounds(Some((1180., 100.)), mon_primary, &specs_right);
+        let on_primary =
+            resolve_initial_pill_bounds(Some((1180., 100.)), mon_primary, &specs_right);
         assert_eq!(
             on_primary,
             Rect {
@@ -3111,10 +3109,10 @@ mod tests {
         ));
 
         let d = tempfile::tempdir().unwrap();
-        let cfg = Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("0"))
-            .unwrap();
-        let running = tauri::async_runtime::block_on(server::start(server::Core::new(cfg, false)))
-            .unwrap();
+        let cfg =
+            Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("0")).unwrap();
+        let running =
+            tauri::async_runtime::block_on(server::start(server::Core::new(cfg, false))).unwrap();
         let state = running.state.clone();
         struct ShutdownOps {
             state: server::AppState,
@@ -3241,13 +3239,11 @@ mod tests {
             |patch| saved.push(patch),
         ));
         assert!(!dirty.load(Ordering::Relaxed));
-        assert_eq!(
-            saved,
-            vec![json!({"windowPosition":{"x":420.0,"y":260.0}})]
-        );
+        assert_eq!(saved, vec![json!({"windowPosition":{"x":420.0,"y":260.0}})]);
     }
     #[test]
-    fn task10_fullscreen_reference_uses_real_physical_outer_size_and_headless_never_shows_messagebox() {
+    fn task10_fullscreen_reference_uses_real_physical_outer_size_and_headless_never_shows_messagebox(
+    ) {
         let mon_primary = Rect {
             x: 0.,
             y: 0.,

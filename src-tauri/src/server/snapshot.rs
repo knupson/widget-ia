@@ -250,6 +250,11 @@ impl Core {
                 ),
             ),
         );
+        let message = if session["unverifiedHook"] == true {
+            json!(format!("[no verificado] {}", text(&message)))
+        } else {
+            message
+        };
         let mut a = json!({"id":format!("{now}-{}",&uuid::Uuid::new_v4().simple().to_string()[..5]),"isRemote":truthy(&session["isRemote"]),"alertType":kind,"message":message,"timestamp":now});
         for k in [
             "provider",
@@ -261,6 +266,9 @@ impl Core {
             if let Some(v) = session.get(k) {
                 a[k] = v.clone();
             }
+        }
+        if session["unverifiedHook"] == true {
+            a["unverifiedHook"] = json!(true);
         }
         a["sessionId"] = session["id"].clone();
         self.emit_alert(a.clone());

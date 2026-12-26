@@ -97,6 +97,18 @@ impl WindowFocuser {
 mod tests {
     use super::*;
     #[test]
+    fn embedded_scripts_never_launch_user_executables() {
+        for script in [
+            include_str!("scripts/focus.ps1"),
+            include_str!("scripts/reply.ps1"),
+        ] {
+            let lower = script.to_ascii_lowercase();
+            assert!(!lower.contains("start-process"));
+            assert!(!lower.contains("invoke-item"));
+            assert!(!lower.contains("& $"));
+        }
+    }
+    #[test]
     fn script_substitution_cannot_inject_shell_code() {
         let p = json!({"pid":"5;evil","provider":"agy\";evil","surface":"cli","id":"agy:abc/../x","text":"' $(evil) @@safePid@@"});
         let s = script(include_str!("scripts/reply.ps1"), &p, true);
@@ -112,6 +124,8 @@ mod tests {
     #[test]
     fn focus_script_searches_rust_and_electron_widget_process_names() {
         let focus_ps1 = include_str!("scripts/focus.ps1");
-        assert!(focus_ps1.contains(r#"Get-Process -Name "electron", "AI Pulse Widget", "ai-pulse""#));
+        assert!(
+            focus_ps1.contains(r#"Get-Process -Name "electron", "AI Pulse Widget", "ai-pulse""#)
+        );
     }
 }

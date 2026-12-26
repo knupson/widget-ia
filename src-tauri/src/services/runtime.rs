@@ -2,7 +2,9 @@ use std::{path::Path, time::Duration};
 use tokio::process::Command;
 
 pub fn sandbox() -> bool {
-    cfg!(test) || std::env::var("AIPULSE_SANDBOX").as_deref() == Ok("1")
+    cfg!(test)
+        || crate::security::aipulse_env("AIPULSE_SANDBOX").as_deref()
+            == Some(std::ffi::OsStr::new("1"))
 }
 pub fn command(file: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut cmd = Command::new(file);
@@ -60,6 +62,8 @@ pub async fn powershell(
     let mut cmd = command(
         system_executable("WindowsPowerShell/v1.0/powershell.exe").map_err(ScriptError::prepare)?,
     );
+    crate::security::powershell_environment(&mut cmd, crate::security::is_elevated())
+        .map_err(ScriptError::prepare)?;
     cmd.args([
         "-NoProfile",
         "-STA",

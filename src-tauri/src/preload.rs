@@ -55,7 +55,7 @@ mod tests {
         let script = initialization_script("fixture-token", "http://127.0.0.1:19877");
         assert!(script.contains("window === window.top"));
         assert!(script.contains("location.origin === \"http://127.0.0.1:19877\""));
-        assert!(script.contains("ai_pulse_token=fixture-token; SameSite=Strict; Path=/"));
+        assert!(script.contains("ai_pulse_ui_v2=fixture-token; SameSite=Strict; Path=/"));
         assert!(!script.contains("localStorage"));
         assert!(!script.contains("Max-Age"));
     }
@@ -66,7 +66,7 @@ pub fn initialization_script(token: &str, origin: &str) -> String {
     format!(
         "if (window === window.top && location.origin === {}) {{ document.cookie = {}; }}\n{}",
         serde_json::to_string(origin).unwrap(),
-        serde_json::to_string(&format!("ai_pulse_token={token}; SameSite=Strict; Path=/")).unwrap(),
+        serde_json::to_string(&format!("ai_pulse_ui_v2={token}; SameSite=Strict; Path=/")).unwrap(),
         SHIM
     )
 }

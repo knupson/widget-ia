@@ -790,6 +790,11 @@ fn outbound_push(
     )
     .trim()
     .to_owned();
+    let raw = if a["unverifiedHook"] == true {
+        format!("[no verificado] {raw}")
+    } else {
+        raw
+    };
     let title = raw
         .chars()
         .filter(|c| (' '..='~').contains(c))
@@ -840,6 +845,11 @@ fn outbound_push(
             "Lista"
         }
         .into()
+    };
+    let body = if a["unverifiedHook"] == true && !include {
+        format!("[no verificado] {body}")
+    } else {
+        body
     };
     Some((topic, headers, body))
 }

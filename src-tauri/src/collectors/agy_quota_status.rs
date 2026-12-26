@@ -500,7 +500,7 @@ async fn refresh_api(now: i64) {
 }
 pub fn official_snapshot(now: i64) -> Value {
     let mut c = API.lock();
-    if std::env::var("AIPULSE_SANDBOX").as_deref() != Ok("1")
+    if !crate::services::runtime::sandbox()
         && !c.in_flight
         && now >= c.next_attempt_at
         && now - c.checked_at >= if c.data.is_null() { 15_000 } else { 60_000 }

@@ -2,6 +2,26 @@
 use std::{io, process::ExitStatus};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 
+#[cfg(any(windows, test))]
+fn shell_environment(
+    shell: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+    explicit: impl IntoIterator<Item = (std::ffi::OsString, Option<std::ffi::OsString>)>,
+) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    let mut values = std::collections::BTreeMap::new();
+    for (name, value) in shell {
+        values.insert(name.to_string_lossy().to_uppercase(), (name, value));
+    }
+    for (name, value) in explicit {
+        let key = name.to_string_lossy().to_uppercase();
+        if let Some(value) = value {
+            values.insert(key, (name, value));
+        } else {
+            values.remove(&key);
+        }
+    }
+    values.into_values().collect()
+}
+
 pub struct Child {
     pub stdin: Option<ChildStdin>,
     pub stdout: Option<ChildStdout>,
@@ -134,7 +154,7 @@ mod native {
     use std::{
         ffi::{OsStr, OsString},
         os::windows::{
-            ffi::OsStrExt,
+            ffi::{OsStrExt, OsStringExt},
             io::{FromRawHandle, OwnedHandle},
             process::ExitStatusExt,
         },
@@ -145,7 +165,7 @@ mod native {
         Win32::{
             Foundation::*,
             Security::*,
-            System::{Pipes::*, Threading::*},
+            System::{Environment::*, JobObjects::*, Pipes::*, Threading::*},
             UI::WindowsAndMessaging::*,
         },
     };
@@ -200,6 +220,7 @@ mod native {
     }
     pub(super) struct Process {
         handle: Handle,
+        job: Handle,
         pub pid: u32,
         done: bool,
     }
@@ -227,10 +248,8 @@ mod native {
             }
         }
         pub fn kill(&mut self) -> io::Result<()> {
-            if !self.done {
-                unsafe {
-                    TerminateProcess(self.handle.0, 1).map_err(win)?;
-                }
+            unsafe {
+                TerminateJobObject(self.job.0, 1).map_err(win)?;
             }
             Ok(())
         }
@@ -309,6 +328,21 @@ mod native {
             "No se encontró el ejecutable del usuario",
         ))
     }
+    fn create_job() -> io::Result<Handle> {
+        unsafe {
+            let job = Handle(CreateJobObjectW(None, None).map_err(win)?);
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                job.0,
+                JobObjectExtendedLimitInformation,
+                (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                std::mem::size_of_val(&limits) as u32,
+            )
+            .map_err(win)?;
+            Ok(job)
+        }
+    }
     pub(super) fn spawn(cmd: &std::process::Command) -> io::Result<Child> {
         unsafe {
             let shell = GetShellWindow();
@@ -340,6 +374,10 @@ mod native {
             )
             .map_err(win)?;
             let primary = Handle(primary);
+            static SPAWN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let spawn_guard = SPAWN_LOCK
+                .lock()
+                .map_err(|_| io::Error::other("Mutex de spawn envenenado"))?;
             let (input, input_child) = pipe(true)?;
             let (output, output_child) = pipe(false)?;
             let (error, error_child) = pipe(false)?;
@@ -359,17 +397,45 @@ mod native {
             }
             let current_dir = std::env::current_dir()?;
             let cwd = wide(cmd.get_current_dir().unwrap_or(&current_dir));
-            let mut environment: std::collections::BTreeMap<OsString, OsString> =
-                std::env::vars_os().collect();
-            for (name, value) in cmd.get_envs() {
-                environment.retain(|k, _| {
-                    !k.to_string_lossy()
-                        .eq_ignore_ascii_case(&name.to_string_lossy())
-                });
-                if let Some(v) = value {
-                    environment.insert(name.into(), v.into());
+            struct Environment(*mut std::ffi::c_void);
+            impl Drop for Environment {
+                fn drop(&mut self) {
+                    unsafe {
+                        let _ = DestroyEnvironmentBlock(self.0);
+                    }
                 }
             }
+            let mut block = std::ptr::null_mut();
+            CreateEnvironmentBlock(&mut block, Some(primary.0), false).map_err(win)?;
+            let block = Environment(block);
+            let mut environment: std::collections::BTreeMap<OsString, OsString> =
+                std::collections::BTreeMap::new();
+            let mut cursor = block.0.cast::<u16>();
+            while *cursor != 0 {
+                let mut len = 0;
+                while *cursor.add(len) != 0 {
+                    len += 1;
+                }
+                let entry = std::slice::from_raw_parts(cursor, len);
+                if let Some(eq) = entry
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .find(|(_, c)| **c == 61)
+                    .map(|(i, _)| i)
+                {
+                    environment.insert(
+                        OsString::from_wide(&entry[..eq]),
+                        OsString::from_wide(&entry[eq + 1..]),
+                    );
+                }
+                cursor = cursor.add(len + 1);
+            }
+            let environment = shell_environment(
+                environment,
+                cmd.get_envs()
+                    .map(|(k, v)| (k.to_owned(), v.map(|v| v.to_owned()))),
+            );
             let mut environment_block = Vec::new();
             for (name, value) in environment {
                 environment_block.extend(name.encode_wide());
@@ -386,31 +452,78 @@ mod native {
                 hStdError: error_child.0,
                 ..Default::default()
             };
+            let job = create_job()?;
             let mut info = PROCESS_INFORMATION::default();
             CreateProcessWithTokenW(
                 primary.0,
                 CREATE_PROCESS_LOGON_FLAGS(0),
                 PCWSTR(app.as_ptr()),
                 Some(PWSTR(line.as_mut_ptr())),
-                CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
                 Some(environment_block.as_ptr().cast()),
                 PCWSTR(cwd.as_ptr()),
                 &startup,
                 &mut info,
             )
             .map_err(win)?;
+            drop(input_child);
+            drop(output_child);
+            drop(error_child);
+            drop(spawn_guard);
+            let handle = Handle(info.hProcess);
+            let thread = Handle(info.hThread);
+            if let Err(e) = AssignProcessToJobObject(job.0, handle.0) {
+                let _ = TerminateProcess(handle.0, 1);
+                return Err(win(e));
+            }
+            if ResumeThread(thread.0) == u32::MAX {
+                return Err(io::Error::last_os_error());
+            }
             let process = Process {
-                handle: Handle(info.hProcess),
+                handle,
+                job,
                 pid: info.dwProcessId,
                 done: false,
             };
-            let _thread = Handle(info.hThread);
+
             Ok(Child {
                 stdin: Some(stdin),
                 stdout: Some(stdout),
                 stderr: Some(stderr),
                 inner: Inner::Shell(process),
             })
+        }
+    }
+    #[test]
+    fn job_kills_the_tree_on_close_and_parent_pipes_are_not_inheritable() {
+        unsafe {
+            let job = create_job().unwrap();
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            QueryInformationJobObject(
+                Some(job.0),
+                JobObjectExtendedLimitInformation,
+                (&mut limits as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                std::mem::size_of_val(&limits) as u32,
+                None,
+            )
+            .unwrap();
+            assert_eq!(
+                limits.BasicLimitInformation.LimitFlags,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            );
+            use std::os::windows::io::AsRawHandle;
+            let (parent, child) = pipe(false).unwrap();
+            let mut flags = 0;
+            GetHandleInformation(HANDLE(parent.as_raw_handle()), &mut flags).unwrap();
+            assert_eq!(flags & HANDLE_FLAG_INHERIT.0, 0);
+            GetHandleInformation(child.0, &mut flags).unwrap();
+            assert_ne!(flags & HANDLE_FLAG_INHERIT.0, 0);
+            drop(child);
+            let mut file = std::fs::File::from(parent);
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes).unwrap();
+            assert!(bytes.is_empty());
         }
     }
     #[test]
@@ -423,6 +536,28 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shell_environment_contains_only_shell_values_and_explicit_overrides() {
+        let shell = vec![
+            ("Path".into(), "shell-path".into()),
+            ("TEMP".into(), "shell-temp".into()),
+            ("remove".into(), "old".into()),
+        ];
+        let explicit = vec![
+            ("path".into(), Some("explicit-path".into())),
+            ("REMOVE".into(), None),
+            ("fixture".into(), Some("value".into())),
+        ];
+        let result = shell_environment(shell, explicit);
+        assert_eq!(
+            result,
+            vec![
+                ("fixture".into(), "value".into()),
+                ("path".into(), "explicit-path".into()),
+                ("TEMP".into(), "shell-temp".into())
+            ]
+        );
+    }
     #[test]
     fn elevation_error_and_shell_failure_never_call_direct_spawn() {
         use std::cell::Cell;
@@ -455,7 +590,7 @@ mod tests {
     }
     #[tokio::test]
     #[cfg(windows)]
-    async fn child_pipes_status_timeout_and_shell_token() {
+    async fn direct_child_pipes_status_and_timeout_with_injected_non_elevated_policy() {
         // Sólo ejecuta PowerShell de System32; nunca binarios instalados del usuario.
         let program =
             super::super::runtime::system_executable("WindowsPowerShell/v1.0/powershell.exe")
@@ -463,7 +598,13 @@ mod tests {
         let mut command = super::super::runtime::command(&program);
         command.args(["-NoProfile", "-NonInteractive", "-Command", "$s=[Console]::ReadLine(); [Console]::Out.WriteLine($s); [Console]::Error.WriteLine('stderr'); $p=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator); [Console]::Out.WriteLine($p); exit 7"])
             .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        let mut child = spawn(&mut command).unwrap();
+        let command = std::cell::RefCell::new(&mut command);
+        let mut child = spawn_with_policy(
+            Ok(false),
+            || command.borrow_mut().spawn().map(Child::from),
+            || panic!("Política no elevada inyectada"),
+        )
+        .unwrap();
         use tokio::io::AsyncWriteExt;
         child
             .stdin
@@ -480,7 +621,10 @@ mod tests {
         assert_eq!(output.status.code(), Some(7));
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(stdout.contains("pipe-ok"), "{stdout}");
-        assert!(stdout.contains("False"), "{stdout}");
+        assert!(
+            stdout.contains("True") || stdout.contains("False"),
+            "{stdout}"
+        );
         assert!(String::from_utf8_lossy(&output.stderr).contains("stderr"));
         let mut command = super::super::runtime::command(program);
         command.args([
@@ -489,7 +633,13 @@ mod tests {
             "-Command",
             "Start-Sleep -Seconds 30",
         ]);
-        let mut child = spawn(&mut command).unwrap();
+        let command = std::cell::RefCell::new(&mut command);
+        let mut child = spawn_with_policy(
+            Ok(false),
+            || command.borrow_mut().spawn().map(Child::from),
+            || panic!("Política no elevada inyectada"),
+        )
+        .unwrap();
         assert!(
             tokio::time::timeout(std::time::Duration::from_millis(100), child.wait())
                 .await

@@ -2,6 +2,291 @@ use super::*;
 use crate::collectors::CollectedData;
 
 #[tokio::test]
+async fn task13_handover_never_sends_bearer_to_a_rejected_listener() {
+    use tokio::io::AsyncReadExt;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let port = listener.local_addr().unwrap().port();
+    assert_ne!(port, 19876);
+    let receiver = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut bytes = Vec::new();
+        tokio::time::timeout(Duration::from_secs(2), stream.read_to_end(&mut bytes))
+            .await
+            .unwrap()
+            .unwrap();
+        bytes
+    });
+    send_handover(
+        port,
+        "secret-must-not-be-sent",
+        |checked_port, client_port| {
+            assert_eq!(checked_port, port);
+            assert_ne!(client_port, 0);
+            false
+        },
+    )
+    .await;
+    assert!(tokio::time::timeout(Duration::from_secs(3), receiver)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn task13_browser_codes_are_single_use_expire_and_replace_previous_codes() {
+    let (_dir, state) = fixture();
+    let mut c = state.try_write().unwrap();
+    let old = c.issue_browser_code(1_000);
+    let code = c.issue_browser_code(1_001);
+    assert_ne!(old, code);
+    assert!(c.exchange_browser_code(&old, 1_002).is_none());
+    assert!(c.exchange_browser_code("incorrecto", 1_002).is_none());
+    let session = c.exchange_browser_code(&code, 61_000).unwrap();
+    assert_ne!(session, c.local_ui_token);
+    assert_ne!(session, c.config.value["remoteAuthToken"].as_str().unwrap());
+    assert!(c.exchange_browser_code(&code, 61_000).is_none());
+    let expired = c.issue_browser_code(10);
+    assert!(c.exchange_browser_code(&expired, 60_010).is_none());
+}
+
+#[tokio::test]
+async fn task13_browser_exchange_sets_session_cookie_without_exposing_secrets() {
+    let (_dir, state) = fixture();
+    let code = state.write().await.issue_browser_code(now());
+    let body = json!({"code":code}).to_string();
+    assert_eq!(
+        request(&state, "POST", "/api/auth/browser", true, &[], body.clone())
+            .await
+            .status(),
+        401
+    );
+    let r = request(
+        &state,
+        "POST",
+        "/api/auth/browser",
+        false,
+        &[],
+        body.clone(),
+    )
+    .await;
+    assert_eq!(r.status(), 200);
+    let cookie = r.headers()["set-cookie"].to_str().unwrap().to_owned();
+    assert!(cookie.starts_with("ai_pulse_browser_v2="));
+    assert!(cookie.contains("HttpOnly"));
+    assert!(!cookie.contains("test-token"));
+    assert_eq!(value(r).await, json!({"ok":true}));
+    assert_eq!(
+        request(&state, "POST", "/api/auth/browser", false, &[], body)
+            .await
+            .status(),
+        401
+    );
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/sessions/ack",
+            false,
+            &[("cookie", &cookie)],
+            "{}"
+        )
+        .await
+        .status(),
+        200
+    );
+    state
+        .write()
+        .await
+        .browser_sessions
+        .values_mut()
+        .for_each(|v| *v = 0);
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/sessions/ack",
+            false,
+            &[("cookie", &cookie)],
+            "{}"
+        )
+        .await
+        .status(),
+        401
+    );
+}
+
+#[tokio::test]
+async fn task13_old_cookie_is_expired_and_cannot_shadow_ui_or_phone_cookie() {
+    let (_dir, state) = fixture();
+    let token = state.read().await.local_ui_token.clone();
+    for path in ["/", "/index.html"] {
+        let r = request(&state, "GET", path, false, &[], "").await;
+        assert!(r
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .any(|v| v.to_str().unwrap()
+                == "ai_pulse_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"));
+    }
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/sessions/ack",
+            false,
+            &[("cookie", "ai_pulse_token=test-token")],
+            "{}"
+        )
+        .await
+        .status(),
+        401
+    );
+    let cookies = format!("ai_pulse_token=old; ai_pulse_ui_v2={token}");
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/sessions/ack",
+            false,
+            &[("cookie", &cookies)],
+            "{}"
+        )
+        .await
+        .status(),
+        200
+    );
+    let r = request(&state, "GET", "/?token=test-token", true, &[], "").await;
+    let cookie = r
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .find_map(|v| {
+            v.to_str()
+                .ok()
+                .filter(|s| s.starts_with("ai_pulse_remote_v2="))
+                .map(str::to_owned)
+        })
+        .unwrap();
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/sessions/ack",
+            true,
+            &[("cookie", &cookie)],
+            "{}"
+        )
+        .await
+        .status(),
+        200
+    );
+}
+
+#[tokio::test]
+async fn task13_conversation_requires_credentials_even_on_loopback() {
+    let (_dir, state) = fixture();
+    assert_eq!(
+        request(&state, "GET", "/api/sessions/messages", false, &[], "")
+            .await
+            .status(),
+        401
+    );
+    let ui = state.read().await.local_ui_token.clone();
+    for cookie in [
+        format!("ai_pulse_ui_v2={ui}"),
+        "ai_pulse_remote_v2=test-token".into(),
+    ] {
+        assert_eq!(
+            request(
+                &state,
+                "GET",
+                "/api/sessions/messages",
+                false,
+                &[("cookie", &cookie)],
+                ""
+            )
+            .await
+            .status(),
+            200
+        );
+    }
+}
+
+#[tokio::test]
+async fn task13_hook_body_and_overrides_are_bounded_and_provenance_is_recorded() {
+    let (_dir, state) = fixture();
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/hooks/event",
+            false,
+            &[],
+            "x".repeat(16 * 1024 + 1)
+        )
+        .await
+        .status(),
+        413
+    );
+    {
+        let mut c = state.write().await;
+        for i in 0..200 {
+            c.hook_overrides[format!("session-{i}")] = json!({"timestamp":i});
+        }
+    }
+    let body = json!({"payload":{"session_id":"new","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Permiso"}}).to_string();
+    assert_eq!(
+        request(&state, "POST", "/api/hooks/event", false, &[], body.clone())
+            .await
+            .status(),
+        200
+    );
+    let c = state.read().await;
+    assert_eq!(c.hook_overrides.as_object().unwrap().len(), 200);
+    assert!(c.hook_overrides.get("session-0").is_none());
+    assert_eq!(c.hook_overrides["new"]["unverified"], true);
+    drop(c);
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/hooks/event",
+            false,
+            &[("x-auth-token", "test-token")],
+            body
+        )
+        .await
+        .status(),
+        200
+    );
+    assert_eq!(
+        state.read().await.hook_overrides["new"]["unverified"],
+        false
+    );
+}
+
+#[test]
+fn task13_hook_alert_text_is_marked_without_affecting_normal_alerts() {
+    let (_dir, state) = fixture();
+    let mut c = state.try_write().unwrap();
+    for unverified in [false, true] {
+        let alert = c.alert(
+            &json!({"id":"claude:test","unverifiedHook":unverified}),
+            "waiting_approval",
+            &json!("Permiso"),
+            1,
+        );
+        assert_eq!(
+            alert["message"].as_str().unwrap().contains("no verificado"),
+            unverified
+        );
+    }
+}
+
+#[tokio::test]
 async fn task12_loopback_mutations_require_local_or_remote_token() {
     for method in ["POST", "PUT", "PATCH", "DELETE"] {
         let (_dir, state) = fixture();
@@ -16,7 +301,7 @@ async fn task12_loopback_mutations_require_local_or_remote_token() {
     let token = state.read().await.local_ui_token.clone();
     for headers in [
         vec![("x-auth-token", token.clone())],
-        vec![("cookie", format!("ai_pulse_token={token}"))],
+        vec![("cookie", format!("ai_pulse_ui_v2={token}"))],
         vec![("x-auth-token", "test-token".into())],
     ] {
         let h: Vec<_> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -77,7 +362,14 @@ async fn task12_ui_token_is_random_and_never_returned_over_http() {
                 vec![]
             };
             let response = request(&state, "GET", path, false, &headers, "").await;
-            assert!(!response.headers().contains_key("set-cookie"), "{path}");
+            if ["/", "/index.html"].contains(&path) {
+                assert!(response.headers()["set-cookie"]
+                    .to_str()
+                    .unwrap()
+                    .contains("Max-Age=0"));
+            } else {
+                assert!(!response.headers().contains_key("set-cookie"), "{path}");
+            }
             let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
             assert!(!String::from_utf8_lossy(&body).contains(&token), "{path}");
         }
@@ -102,7 +394,7 @@ async fn task12_pairing_secrets_require_auth_but_telemetry_stays_public() {
             "GET",
             "/api/state",
             false,
-            &[("cookie", &format!("ai_pulse_token={token}"))],
+            &[("cookie", &format!("ai_pulse_ui_v2={token}"))],
             "",
         )
         .await,
@@ -500,7 +792,8 @@ async fn shell_callbacks_can_persist_without_retaining_backend_lock() {
         serde_json::from_str(&std::fs::read_to_string(dir.path().join("fixture.json")).unwrap())
             .unwrap();
     assert_eq!(saved["windowPosition"], json!({"x":10,"y":20}));
-    state.write().await.snapshot["sessions"] = json!([{"id":"claude:fixture","sessionId":"fixture","provider":"claude","pid":42}]);
+    state.write().await.snapshot["sessions"] =
+        json!([{"id":"claude:fixture","sessionId":"fixture","provider":"claude","pid":42}]);
     request(
         &state,
         "POST",
@@ -571,7 +864,7 @@ async fn token_precedence_origins_proxy_and_rate_limit() {
     for h in [
         vec![("authorization", "Bearer test-token")],
         vec![("x-auth-token", "test-token")],
-        vec![("cookie", "other=x; ai_pulse_token=test-token")],
+        vec![("cookie", "other=x; ai_pulse_remote_v2=test-token")],
     ] {
         assert_eq!(
             request(&s, "GET", "/api/state", true, &h, "")
@@ -663,7 +956,10 @@ async fn static_cookie_manifest_and_apk() {
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["content-type"], "text/html; charset=utf-8");
     assert_eq!(r.headers()["cache-control"], "no-cache, must-revalidate");
-    assert!(!r.headers().contains_key("set-cookie"));
+    assert!(r.headers()["set-cookie"]
+        .to_str()
+        .unwrap()
+        .contains("Max-Age=0"));
     for (p, ct) in [
         ("/app.js", "application/javascript; charset=utf-8"),
         ("/styles.css", "text/css; charset=utf-8"),
@@ -804,7 +1100,18 @@ async fn all_service_routes_and_methods() {
         assert_eq!(v["activity"]["days"], json!([]));
     }
     assert_eq!(
-        value(request(&s, "GET", "/api/sessions/messages", false, &[], "").await).await,
+        value(
+            request(
+                &s,
+                "GET",
+                "/api/sessions/messages",
+                false,
+                &[("x-auth-token", "test-token")],
+                ""
+            )
+            .await
+        )
+        .await,
         json!({"ok":false,"messages":[]})
     );
     assert_eq!(
@@ -814,7 +1121,7 @@ async fn all_service_routes_and_methods() {
                 "GET",
                 "/api/sessions/messages?id=claude:x",
                 false,
-                &[],
+                &[("x-auth-token", "test-token")],
                 ""
             )
             .await
@@ -843,7 +1150,15 @@ async fn all_service_routes_and_methods() {
         ("/api/quota/test-reset-alert", json!({}), true),
     ];
     for (path, body, ok) in cases {
-        let r = request(&s, "POST", path, false, &[("x-auth-token", "test-token")], body.to_string()).await;
+        let r = request(
+            &s,
+            "POST",
+            path,
+            false,
+            &[("x-auth-token", "test-token")],
+            body.to_string(),
+        )
+        .await;
         assert_eq!(r.status(), 200, "{path}");
         assert_eq!(value(r).await["ok"], ok, "{path}");
     }
@@ -900,7 +1215,16 @@ async fn all_service_routes_and_methods() {
         ("DELETE", "/api/sessions/ack"),
     ] {
         assert_eq!(
-            request(&s, method, path, false, &[("x-auth-token", "test-token")], "").await.status(),
+            request(
+                &s,
+                method,
+                path,
+                false,
+                &[("x-auth-token", "test-token")],
+                ""
+            )
+            .await
+            .status(),
             404
         );
     }
@@ -1043,6 +1367,7 @@ async fn composition_sorting_tokens_transitions_hooks_and_summary() {
     handle_hook(
         &mut c,
         &json!({"payload":{"session_id":"main","last_assistant_message":"terminó"}}),
+        false,
     );
     assert_eq!(c.alerts[0]["message"], "terminó");
     c.claude = Box::new(Fixed(CollectedData {
@@ -1318,7 +1643,7 @@ async fn endpoints_usage_history_projects_and_session_messages_integrados() {
             "GET",
             "/api/sessions/messages?id=claude:sess-xyz",
             false,
-            &[],
+            &[("x-auth-token", "test-token")],
             "",
         )
         .await,

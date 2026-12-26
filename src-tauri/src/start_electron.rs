@@ -29,9 +29,14 @@ fn login_policy(has_task: bool, enabled: bool) -> (Option<bool>, bool) {
     (has_task.then_some(enabled), !has_task && enabled)
 }
 pub fn sandbox() -> bool {
-    std::env::var("AIPULSE_SANDBOX").as_deref() == Ok("1")
+    ai_pulse::security::aipulse_env("AIPULSE_SANDBOX").as_deref() == Some(std::ffi::OsStr::new("1"))
 }
 pub fn quiet(program: &str, args: &[&str]) -> bool {
+    let program = ai_pulse::security::windows_directory()
+        .map(|root| root.join("System32").join(format!("{program}.exe")));
+    let Ok(program) = program else {
+        return false;
+    };
     let mut cmd = Command::new(program);
     cmd.args(args)
         .stdin(std::process::Stdio::null())
@@ -111,7 +116,10 @@ pub fn apply_login(app: &tauri::AppHandle, enabled: bool) {
 pub fn relaunch_elevated(app: &tauri::AppHandle) -> bool {
     #[cfg(windows)]
     {
-        if sandbox() || std::env::var("AIPULSE_NO_ELEVATE").as_deref() == Ok("1") {
+        if sandbox()
+            || ai_pulse::security::aipulse_env("AIPULSE_NO_ELEVATE").as_deref()
+                == Some(std::ffi::OsStr::new("1"))
+        {
             return false;
         }
         if quiet("net", &["session"])
