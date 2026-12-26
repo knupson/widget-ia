@@ -1,5 +1,13 @@
 # Coordinación de trabajo
 
+## Codex — tarea 3 del port Rust
+
+Responsable: sesión Codex, rama proto/tauri. Alcance: collectors Codex y rate limits, registro e integración/cierre en servidor y fixtures de tests. Reserva cerrada al finalizar; sin commits por pedido explícito.
+
+## Codex — tarea 2 del port Rust
+
+Responsable: sesión actual, rama proto/tauri. Alcance reservado: collector Claude, pesos de tokens, resolución del directorio de datos e integración/pruebas del servidor Rust. Reserva cerrada al finalizar la sesión; sin commits por pedido explícito.
+
 ## Codex — extras de cuota Claude, 2026-10-30
 
 Responsable: rama feat/claude-quota-extras. Alcance localizado: claudeCollector.js (sublímites/contexto), main.js (notificaciones/atajo), app.js (medidores y orden de sesiones), index.html y styles.css (medidores). server.js recibe la llamada al detector de umbrales; lógica nueva en services/quotaThresholds.js. Otro agente desarrolla la pestaña de uso y pruebas en otra rama.
