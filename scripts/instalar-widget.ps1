@@ -55,7 +55,15 @@ Start-Sleep -Milliseconds 300
 New-Item -ItemType Directory -Force $installDir | Out-Null
 Copy-Item $rel $exe -Force
 $repoApk = Join-Path $repo 'apk\ai-pulse.apk'
-if (Test-Path -LiteralPath $repoApk) {
+# El repo lo escribe cualquier proceso del usuario: no copiar enlaces ni algo que no sea un APK (zip).
+$apkItem = if (Test-Path -LiteralPath $repoApk) { Get-Item -LiteralPath $repoApk -Force } else { $null }
+$apkOk = $false
+if ($apkItem -and -not ($apkItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $apkItem.Length -lt 50MB) {
+  $fs = [IO.File]::OpenRead($repoApk); $hdr = New-Object byte[] 2; [void]$fs.Read($hdr, 0, 2); $fs.Close()
+  $apkOk = ($hdr[0] -eq 0x50 -and $hdr[1] -eq 0x4B)
+}
+if ($apkItem -and -not $apkOk) { Write-Warning "apk\ai-pulse.apk no parece un APK válido: no se copia" }
+if ($apkOk) {
   $installApkDir = Join-Path $installDir 'apk'
   New-Item -ItemType Directory -Force $installApkDir | Out-Null
   Copy-Item -LiteralPath $repoApk -Destination (Join-Path $installApkDir 'ai-pulse.apk') -Force
