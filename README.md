@@ -2,7 +2,7 @@
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-e09f3e.svg)
 ![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-f59e0b.svg)
-![Electron](https://img.shields.io/badge/Electron-45+-14100c.svg)
+![Tauri](https://img.shields.io/badge/Tauri-2-14100c.svg)
 ![Security: Local-First](https://img.shields.io/badge/Security-127.0.0.1%20Loopback-10b981.svg)
 
 **AI Pulse Widget** es un HUD flotante *Always-on-Top* y centro de telemetría en tiempo real para Windows, diseñado con estética **Obsidian, Ochre & Amber** para desarrolladores que trabajan en simultáneo con **Claude (Code CLI & Desktop App)**, **Google Antigravity (`AGY` CLI & IDE)**, **OpenAI Codex (CLI)** y agentes en **servidores remotos (SSH / Webhooks / ntfy.sh)**.
@@ -63,40 +63,37 @@
 
 ### Requisitos Previos
 - **Windows 10 / 11** (64-bit)
-- **Node.js 18+** (`"engines": { "node": ">=18" }`)
+- **Rust** estable (`cargo`) para compilar el widget.
+- **Node.js 18+** sólo para los hooks locales, la línea de estado de Claude y las pruebas de `src/`.
 
-### 1. Clonar e instalar dependencias
+### 1. Clonar
 ```powershell
 git clone https://github.com/knupson/widget-ia.git
 cd widget-ia
-npm install
-# Electron 42+ ya no baja su binario en el postinstall: bajarlo una vez para el lanzador .exe
-npx install-electron --no
 ```
 
-### 2. Iniciar el Widget
-Podés ejecutar el lanzador nativo sin ventana de consola (`AI Pulse Widget.exe`) o mediante npm:
+### 2. Compilar e instalar el widget
+Desde una consola elevada (el widget tiene que tener la misma elevación que Windows Terminal para enfocar sus pestañas):
 ```powershell
-# Iniciar mediante el ejecutable nativo Win32 (sin ventana CMD/BAT)
-.\AI Pulse Widget.exe
-
-# O desde terminal de desarrollo
-npm start
+pwsh -File scripts\instalar-widget.ps1
 ```
+Compila `src-tauri` en release, copia el ejecutable a `C:\Program Files\AI Pulse Widget\`, deja al lado `aipulse-home.txt` con la ruta del repo (ahí siguen `config.json`, `assets` y `src/scripts`), actualiza la tarea programada `AI Pulse Widget (elevado)` y el acceso directo del menú Inicio, y lo arranca. `-SinCompilar` reinstala el último build.
 
-### 3. Recompilar el ejecutable nativo y crear acceso directo (Opcional)
+### 3. Desarrollo y pruebas
 ```powershell
-npm run build:launcher
+cd src-tauri
+cargo test
+cargo run              # debug: puerto 19877, nunca el 19876 del widget instalado
+cargo run -- --headless
 ```
-Esto compila `AI Pulse Widget.exe` (subsistema `winexe` con icono personalizado `assets/icon.ico`) y actualiza el acceso directo en tu Escritorio.
+Las reglas para probar sin tocar el widget en uso (`AIPULSE_PORT`, `AIPULSE_HOME`, `AIPULSE_DATA_DIR`, `AIPULSE_SANDBOX`) están en [`src-tauri/PORT.md`](src-tauri/PORT.md).
 
-### 4. Verificar sintaxis y ejecutar pruebas unitarias
 ```powershell
 npm run check
 npm test
 ```
-- `npm run check` corre `node --check` sobre `main.js`, `preload.js`, `start-electron.js`, `src/**/*.js` y `test/**/*.js`.
-- `npm test` ejecuta la suite de pruebas unitarias con el runner nativo de Node (`node --test test/`), sin dependencias externas.
+- `npm run check` corre `node --check` sobre `src/**/*.js` y `test/**/*.js`.
+- `npm test` ejecuta las pruebas de los módulos Node de `src/` (`node --test test/`), sin dependencias externas.
 
 ---
 
@@ -104,10 +101,9 @@ npm test
 
 | Archivo / Directorio | Descripción |
 | :--- | :--- |
-| [`main.js`](main.js) | Proceso principal de Electron: ventana de `736px` (píldora `56px`, panel `640px`), `Always-on-Top` (`screen-saver`), bandeja del sistema (`Tray`) e IPC. |
-| [`preload.js`](preload.js) | Puente seguro (`contextBridge`) entre el proceso principal y la interfaz. |
-| [`start-electron.js`](start-electron.js) | Lanzador de desarrollo (`npm start`). |
-| [`src/server.js`](src/server.js) | Servidor local (`127.0.0.1:19876`), stream SSE (`/api/stream`), agregador de cuotas y protección de origen. |
+| [`src-tauri/`](src-tauri/) | El widget: app Tauri 2 en Rust. Ventana de `736px` (píldora `56px`, panel `640px`), `Always-on-Top`, bandeja del sistema, servidor local `127.0.0.1:19876` (axum, SSE) y todos los colectores. Carga la interfaz de `src/public/` sin cambios. |
+| [`scripts/instalar-widget.ps1`](scripts/instalar-widget.ps1) | Compila e instala el widget en `Program Files` (ver arriba). |
+| [`src/server.js`](src/server.js) | Versión Node anterior del servidor local (`127.0.0.1:19876`), stream SSE (`/api/stream`), agregador de cuotas y protección de origen. |
 | [`src/collectors/claudeCollector.js`](src/collectors/claudeCollector.js) | Recolector de Claude Code CLI y decodificador LevelDB/Snappy + `antalytics_queue_v1` de Claude Desktop App. Marca como vencida la lectura de cuota antigua. |
 | [`src/collectors/agyCollector.js`](src/collectors/agyCollector.js) | Recolector de sesiones, subagentes, modelos y cuotas de Google Antigravity (`AGY`). |
 | [`src/collectors/agyQuotaStatus.js`](src/collectors/agyQuotaStatus.js) | Lectura de los logs locales de AGY: errores 429 de cuota agotada y plazo de reset informado. |
@@ -120,13 +116,12 @@ npm test
 | [`src/services/projectUsage.js`](src/services/projectUsage.js) | Agregador incremental (caché por `mtime`/`size`) de actividad diaria de 6 meses y tokens + costo estimado en USD por proyecto. |
 | [`src/public/`](src/public/) | Interfaz de usuario (HTML5, CSS3 con tema *Obsidian & Ochre*, gráficas SVG, [`usage.js`](src/public/usage.js) y audio WebAudio sintetizado). Incluye la PWA: `manifest.json`, `sw.js` e iconos. |
 | [`test/`](test/) | Suite de pruebas unitarias nativas (`node --test`) para colectores, historial de cuota, agregador de proyectos y helpers de UI. |
-| [`scripts/build-launcher.js`](scripts/build-launcher.js) | Generador de iconos `.ico` multi-resolución y compilador C# para `AI Pulse Widget.exe`. |
 | [`scripts/check.js`](scripts/check.js) | Chequeo de sintaxis de todos los JS del proyecto (`npm run check`). |
 
 ---
 
 ## 🔒 Seguridad, Privacidad y Licencia
 
-- **Seguridad ([`SECURITY.md`](SECURITY.md))**: El servidor escucha en `127.0.0.1` (loopback) por defecto, valida las cabeceras `Host`/`Origin` contra DNS Rebinding y CSRF, sanitiza los argumentos SSH y Electron corre aislado (`contextIsolation: true`, `nodeIntegration: false`).
+- **Seguridad ([`SECURITY.md`](SECURITY.md))**: El servidor escucha en `127.0.0.1` (loopback) por defecto, valida las cabeceras `Host`/`Origin` contra DNS Rebinding y CSRF, sanitiza los argumentos SSH y la interfaz sólo accede a los comandos de Tauri que expone el widget.
 - **Privacidad ([`PRIVACY.md`](PRIVACY.md))**: Sin telemetría propia. El widget lee en modo de solo lectura los archivos locales de Claude, AGY y Codex. Los canales externos (ntfy, SSH, túnel) son opcionales. Si hay credenciales locales de Antigravity, el widget consulta la cuota oficial de AGY en Google con tu access token de sesión (ver el detalle en PRIVACY.md). Tu archivo `config.json` está excluido del control de versiones (`.gitignore`).
 - **Licencia ([`LICENSE`](LICENSE))**: Distribuido bajo la licencia **MIT**.

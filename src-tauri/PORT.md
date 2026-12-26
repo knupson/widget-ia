@@ -14,7 +14,7 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
 3. Tests: portar los casos de `test/*.test.js` que cubran el módulo a `#[cfg(test)]`.
 4. Sin red en el sandbox: compilar siempre con `cargo build --offline` / `cargo test --offline`.
    No agregar crates que no estén en `Cargo.toml`; si hace falta una, decirlo en el informe.
-5. `CARGO_TARGET_DIR=C:/Users/KnuPwns/AppData/Local/Temp/claude/cargo-target/widget-ia-tauri`
+5. `CARGO_TARGET_DIR` apuntando a una carpeta fuera del repo (en otro disco si E: está justo)
    (si el sandbox no deja, usar el default `src-tauri/target` y avisarlo).
 6. NUNCA leer `config.json` (tiene tokens). Usar `config.example.json`.
 7. NUNCA abrir, escuchar ni hacer pedidos al puerto 19876: ahí corre el widget en uso por otras

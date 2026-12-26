@@ -17,5 +17,4 @@ Thumbs.db
 
 # Widget Rust: el exe es artefacto de compilación (scripts/instalar-widget.ps1)
 /AI Pulse Widget.exe
-/AI Pulse Widget.electron-launcher.exe.bak
 /src-tauri/target

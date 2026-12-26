@@ -14,7 +14,7 @@
 ### 2. Autenticación
 - Un cliente **no loopback** (LAN, túnel) necesita `remoteAuthToken`. Se acepta en cabecera `Authorization: Bearer`, en `X-Auth-Token`, en la cookie `ai_pulse_token` o en `?token=` (la UI lo usa para SSE y para los enlaces/QR; ese formato queda en el historial del navegador).
 - Las peticiones **loopback sin cabecera `Origin`** (CLI, hooks, scripts locales) no piden token.
-- Las peticiones loopback **con `Origin`** (la UI del navegador o la ventana de Electron) **sí piden token**. La ventana local lo recibe como cookie al cargar `/`: la cookie es `HttpOnly; SameSite=Strict; Path=/`, así que el JavaScript de la página no la puede leer.
+- Las peticiones loopback **con `Origin`** (la UI del navegador o la ventana del widget) **sí piden token**. La ventana local lo recibe como cookie al cargar `/`: la cookie es `HttpOnly; SameSite=Strict; Path=/`, así que el JavaScript de la página no la puede leer.
 - La comparación del token usa `crypto.timingSafeEqual`.
 - **Rate limit**: 10 intentos fallidos por IP en 10 minutos bloquean esa IP (HTTP 429) por el resto de la ventana. Por el túnel la IP se toma de `cf-connecting-ip`.
 - Los tokens generados en instalaciones nuevas tienen 128 bits. Las instalaciones existentes conservan su token anterior (64 bits); si querés regenerarlo, borrá `remoteAuthToken` de `config.json` y volvé a emparejar el celular.
@@ -63,14 +63,16 @@
 - Si GitHub publica el SHA256 del asset de la última release (campo `digest` de la API), la descarga se verifica contra ese hash antes de usarla. **Si GitHub no lo publica, la descarga NO se verifica** y queda un aviso en consola (TODO en el código).
 - Orden de búsqueda: `bin/cloudflared.exe` (descargado), luego `Program Files`, y sólo al final `where.exe` (PATH), aceptando únicamente una ruta absoluta llamada `cloudflared.exe`.
 
-### 10. Aislamiento de Electron (`main.js`, `preload.js`)
-- La ventana corre con `contextIsolation: true` y `nodeIntegration: false`.
-- `widget:openExternal` sólo abre URLs que empiezan con `http://` o `https://`.
+### 10. Aislamiento de la ventana (Tauri, `src-tauri/`)
+- La interfaz se carga desde `http://127.0.0.1:<puerto>` y sólo puede invocar los comandos que lista `src-tauri/permissions/widget-shell.toml` (`set_mode`, `get_mode`, `set_always_on_top`, `set_opacity`, `open_external`, `copy_text`, `hide_to_tray`, `quit_app`), habilitados por `src-tauri/capabilities/remote.json`.
+- `open_external` sólo abre URLs que empiezan con `http://` o `https://`.
+- El ejecutable se instala en `C:\Program Files\AI Pulse Widget\` (sólo escribible por administradores) porque corre elevado.
 
 ### 11. Binarios versionados
-El repositorio **sí versiona dos ejecutables** (`git ls-files "*.exe"`):
-- `AI Pulse Widget.exe` (raíz): launcher. Se regenera con `npm run build:launcher` (`scripts/build-launcher.js`, compila con `csc.exe` de .NET Framework).
-- `src/services/fullscreenWatcher.exe`: no pude verificar acá cómo se compila.
+El repositorio **sí versiona un ejecutable** (`git ls-files "*.exe"`):
+- `src/services/fullscreenWatcher.exe`: lo usa sólo el servidor Node anterior (`src/server.js`); el widget Rust no lo necesita. No pude verificar acá cómo se compila.
+
+El ejecutable del widget no se versiona: se compila desde `src-tauri` con `scripts/instalar-widget.ps1`.
 
 Para verificarlos: calculá el hash (`Get-FileHash -Algorithm SHA256 <archivo>`) y comparalo con el de un build propio desde el código fuente, o con el que publique el autor. No confíes en un `.exe` de terceros sin comprobar su hash.
 

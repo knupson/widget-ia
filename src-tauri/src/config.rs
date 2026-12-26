@@ -134,6 +134,14 @@ pub fn discover_home(home: Option<PathBuf>, exe: &Path, cwd: &Path) -> anyhow::R
             }
         }
     }
+    // Instalado fuera del repo (Program Files): el instalador deja la ruta del repo al lado del exe.
+    let pointer = exe.parent().unwrap_or(exe).join("aipulse-home.txt");
+    if let Ok(raw) = std::fs::read_to_string(&pointer) {
+        let dir = PathBuf::from(raw.trim().trim_start_matches('\u{feff}'));
+        if dir.is_absolute() && dir.join("config.example.json").is_file() {
+            return Ok(canonicalize_dir(&dir).unwrap_or(dir));
+        }
+    }
     anyhow::bail!("No se encontró config.example.json; definí AIPULSE_HOME")
 }
 
@@ -367,6 +375,26 @@ mod tests {
         assert_eq!(c.value["port"], 19876);
         assert_eq!(c.value["sshHosts"][0]["keyPath"], "C:/clave");
         assert!(c.value["sshHosts"][0].get("keyName").is_none());
+    }
+    #[test]
+    fn locate_home_via_pointer_next_to_installed_exe() {
+        let repo = tempfile::tempdir().unwrap();
+        std::fs::write(repo.path().join("config.example.json"), "{}").unwrap();
+        let install = tempfile::tempdir().unwrap();
+        let exe = install.path().join("AI Pulse Widget.exe");
+        let cwd = tempfile::tempdir().unwrap();
+        assert!(discover_home(None, &exe, cwd.path()).is_err());
+        std::fs::write(
+            install.path().join("aipulse-home.txt"),
+            format!("\u{feff}{}\r\n", repo.path().display()),
+        )
+        .unwrap();
+        assert_eq!(
+            discover_home(None, &exe, cwd.path()).unwrap(),
+            normalize_path(repo.path())
+        );
+        std::fs::write(install.path().join("aipulse-home.txt"), "relativo").unwrap();
+        assert!(discover_home(None, &exe, cwd.path()).is_err());
     }
     #[test]
     fn locate_exe_then_cwd_and_override() {

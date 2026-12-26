@@ -1,10 +1,10 @@
-// Chequeo de sintaxis: corre `node --check` sobre los JS del proyecto (main, preload, launcher y src/**).
+// Chequeo de sintaxis: corre `node --check` sobre los JS del proyecto (src/** y test/**).
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
-const files = ['main.js', 'preload.js', 'start-electron.js'];
+const files = [];
 
 const walk = (dir) => {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
