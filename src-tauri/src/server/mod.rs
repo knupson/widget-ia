@@ -395,15 +395,6 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         && c.browser_sessions
             .get(&token)
             .is_some_and(|expires| now() < *expires);
-    // Tras rotar la clave, la anterior sigue sirviendo unos días SÓLO para bajar el APK nuevo
-    // desde la app (botón «Actualizar APK»), que todavía tiene la vieja.
-    let previous_valid = method == "GET"
-        && path == "/api/apk"
-        && c.config.value["previousTokenUntil"].as_i64().is_some_and(|u| now() < u)
-        && token_matches(
-            &token,
-            c.config.value["previousRemoteAuthToken"].as_str().unwrap_or("").trim(),
-        );
     // Ventana abierta desde el widget: el APK se sirve sin token, sólo a IPs privadas de la LAN
     // (nunca por el túnel, que llega con cf-connecting-ip).
     let apk_window = method == "GET"
@@ -415,7 +406,7 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
             .trim_start_matches("::ffff:")
             .parse::<std::net::Ipv4Addr>()
             .is_ok_and(|ip| ip.is_private());
-    let valid = remote_valid || local_valid || browser_valid || previous_valid || apk_window;
+    let valid = remote_valid || local_valid || browser_valid || apk_window;
     let cookie_token =
         (remote_valid && q.get("token").is_some_and(|s| !s.is_empty())).then(|| token.clone());
     let ip = if header(headers, "cf-connecting-ip").is_empty() {
@@ -548,6 +539,10 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                     c.config.home.join("src/public/ai-pulse.apk"),
                 ] {
                     if let Ok(bytes) = std::fs::read(path) {
+                        // La ventana sin token sirve una sola descarga.
+                        if apk_window && !remote_valid {
+                            c.apk_open_until = 0;
+                        }
                         let mut r =
                             response(200, Some("application/vnd.android.package-archive"), bytes);
                         r.headers_mut().insert(
