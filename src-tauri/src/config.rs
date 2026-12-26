@@ -53,15 +53,40 @@ pub fn defaults() -> Value {
         "agySevenDayLimitM":100,"sshHosts":[]})
 }
 
+fn canonicalize_dir(path: &Path) -> Option<PathBuf> {
+    let canon = std::fs::canonicalize(path).ok()?;
+    #[cfg(windows)]
+    if let Some(s) = canon.to_str() {
+        if let Some(stripped) = s.strip_prefix(r"\\?\") {
+            if !stripped.starts_with(r"UNC\") {
+                return Some(PathBuf::from(stripped));
+            }
+        }
+    }
+    Some(canon)
+}
+
 /// La ruta se resuelve sin abrir la configuración. Los tests usan archivos aislados.
 pub fn discover_home(home: Option<PathBuf>, exe: &Path, cwd: &Path) -> anyhow::Result<PathBuf> {
     if let Some(home) = home {
-        return Ok(home);
+        if !home.as_os_str().is_empty() {
+            let candidate = if home.is_relative() {
+                cwd.join(&home)
+            } else {
+                home
+            };
+            if let Some(canon) = canonicalize_dir(&candidate) {
+                if canon.join("config.example.json").is_file() {
+                    return Ok(canon);
+                }
+            }
+        }
+        anyhow::bail!("No se encontró config.example.json; definí AIPULSE_HOME");
     }
     for start in [exe.parent().unwrap_or(exe), cwd] {
         for dir in start.ancestors() {
             if dir.join("config.example.json").is_file() {
-                return Ok(dir.to_path_buf());
+                return Ok(canonicalize_dir(dir).unwrap_or_else(|| dir.to_path_buf()));
             }
         }
     }
@@ -303,14 +328,22 @@ mod tests {
     fn locate_exe_then_cwd_and_override() {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("config.example.json"), "{}").unwrap();
+        std::fs::create_dir_all(d.path().join("nested")).unwrap();
         assert_eq!(
             discover_home(None, &d.path().join("bin/app.exe"), Path::new("Z:/nada")).unwrap(),
             d.path()
         );
-        assert_eq!(
-            discover_home(Some("X:/custom".into()), Path::new("app"), d.path()).unwrap(),
-            Path::new("X:/custom")
-        );
+        let canon = discover_home(
+            Some(PathBuf::from("nested/..")),
+            Path::new("Z:/nada/app.exe"),
+            d.path(),
+        )
+        .unwrap();
+        assert!(canon.is_absolute());
+        assert_eq!(canon, d.path());
+        assert!(discover_home(Some("X:/custom".into()), Path::new("app"), d.path()).is_err());
+        let empty_dir = tempfile::tempdir().unwrap();
+        assert!(discover_home(Some(empty_dir.path().into()), Path::new("app"), d.path()).is_err());
         assert!(
             Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("no")).is_err()
         );

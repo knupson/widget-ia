@@ -1,4 +1,4 @@
-# Compila el widget Rust (release) y reemplaza en caliente "AI Pulse Widget.exe" en la raíz del repo.
+﻿# Compila el widget Rust (release) y reemplaza en caliente "AI Pulse Widget.exe" en la raíz del repo.
 # La tarea programada "AI Pulse Widget (elevado)" y los accesos directos apuntan a ese exe.
 # Correr desde una consola elevada (el widget tiene que quedar con la misma elevación que Windows Terminal).
 # Uso: pwsh -File scripts\instalar-widget.ps1 [-SinCompilar]
@@ -16,10 +16,20 @@ if (-not $SinCompilar) {
 }
 if (-not (Test-Path $rel)) { throw "No existe $rel" }
 
-# Cerrar el widget actual (Rust o Electron) y arrancar el nuevo enseguida: el puerto queda libre ~1 s.
-Get-Process | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
-Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | Where-Object { $_.ExecutablePath -like "$repo*" } |
-  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+# Cerrar el widget actual (Rust o Electron): primero CloseMainWindow() (esperar hasta 5 s) y recién si no cierra usar Stop-Process -Force.
+$electronIds = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" |
+  Where-Object { $_.ExecutablePath -like "$repo*" } |
+  ForEach-Object { $_.ProcessId })
+$procs = @(Get-Process | Where-Object { $_.Path -eq $exe -or $electronIds -contains $_.Id })
+foreach ($p in $procs) {
+  try { [void]$p.CloseMainWindow() } catch {}
+}
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+while ($sw.ElapsedMilliseconds -lt 5000) {
+  if (@($procs | Where-Object { -not $_.HasExited }).Count -eq 0) { break }
+  Start-Sleep -Milliseconds 100
+}
+$procs | Where-Object { -not $_.HasExited } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
 Copy-Item $rel $exe -Force
 Start-Process $exe -WorkingDirectory $repo | Out-Null

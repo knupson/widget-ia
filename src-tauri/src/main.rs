@@ -11,7 +11,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{ Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{LogicalSize, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
@@ -109,10 +109,18 @@ fn busy_port_message(port: u16) -> String {
     format!("Otra instancia de AI Pulse ocupa el puerto {port}")
 }
 
-fn show_error_dialog(message: &str) {
+fn is_headless_args(args: impl IntoIterator<Item = impl AsRef<str>>) -> bool {
+    args.into_iter().any(|a| a.as_ref() == "--headless")
+}
+
+fn should_show_message_box(headless: bool, sandbox: bool, is_test: bool) -> bool {
+    !headless && !sandbox && !is_test
+}
+
+fn show_error_dialog(message: &str, headless: bool) {
     eprintln!("[AI Pulse] {message}");
     #[cfg(windows)]
-    if !start_electron::sandbox() && !cfg!(test) {
+    if should_show_message_box(headless, start_electron::sandbox(), cfg!(test)) {
         let wide_msg: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
         let wide_title: Vec<u16> = "AI Pulse Widget\0".encode_utf16().collect();
         unsafe {
@@ -125,11 +133,17 @@ fn show_error_dialog(message: &str) {
             );
         }
     }
+    #[cfg(not(windows))]
+    let _ = headless;
+}
+
+fn fatal_exit_with_mode(message: &str, headless: bool) -> ! {
+    show_error_dialog(message, headless);
+    std::process::exit(1);
 }
 
 fn fatal_exit(message: &str) -> ! {
-    show_error_dialog(message);
-    std::process::exit(1);
+    fatal_exit_with_mode(message, is_headless_args(std::env::args()))
 }
 
 fn load_config_or_error(
@@ -141,6 +155,17 @@ fn load_config_or_error(
     let resolved =
         ai_pulse::config::discover_home(home, exe, cwd).map_err(|e| (1, e.to_string()))?;
     Config::load_at(resolved.join("config.json"), resolved, port).map_err(|e| (1, e.to_string()))
+}
+
+fn run_headless_start(
+    home: Option<std::path::PathBuf>,
+    exe: &std::path::Path,
+    cwd: &std::path::Path,
+    port: Option<&str>,
+) -> Result<server::RunningServer, (i32, String)> {
+    let config = load_config_or_error(home, exe, cwd, port)?;
+    tauri::async_runtime::block_on(async { server::start(server::Core::new(config, true)).await })
+        .map_err(|e| (1, e.to_string()))
 }
 
 fn load_runtime_config() -> Config {
@@ -212,20 +237,36 @@ fn patch_config(app: &tauri::AppHandle, partial: Value, force: bool) {
         }
     });
 }
+fn write_position_to_backend(state: &AppState, patch: &Value) {
+    if let Some(obj) = patch.as_object() {
+        let mut cfg = state.config.lock().unwrap();
+        for (k, v) in obj {
+            cfg[k] = v.clone();
+        }
+    }
+    if let Ok(mut core) = state.backend.try_write() {
+        core.config.update_config(patch);
+    } else {
+        tauri::async_runtime::block_on(async {
+            let mut core = state.backend.write().await;
+            core.config.update_config(patch);
+        });
+    }
+}
 fn persist_position(app: &tauri::AppHandle, immediate: bool) {
     let state = app.state::<AppState>();
     let generation = state.position_generation.fetch_add(1, Ordering::Relaxed) + 1;
     let handle = app.clone();
     if immediate {
-        tauri::async_runtime::block_on(save_position_generation(handle, generation));
+        tauri::async_runtime::block_on(save_position_generation(handle, generation, true));
         return;
     }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(POSITION_DEBOUNCE_MS)).await;
-        save_position_generation(handle, generation).await;
+        save_position_generation(handle, generation, false).await;
     });
 }
-async fn save_position_generation(handle: tauri::AppHandle, generation: u64) {
+async fn save_position_generation(handle: tauri::AppHandle, generation: u64, immediate: bool) {
     let state = handle.state::<AppState>();
     if state.position_generation.load(Ordering::Relaxed) != generation {
         return;
@@ -234,27 +275,39 @@ async fn save_position_generation(handle: tauri::AppHandle, generation: u64) {
         return;
     };
     let (check, monitors) = window_move_check(&w, &state);
+    let specs = monitor_specs(&w);
     let position = *state.pill_position.lock().unwrap();
     let Some((x, y)) = position else {
         return;
     };
-    if !should_persist_user_move(
-        MoveCheck {
-            position: (x, y),
-            ..check
-        },
-        &monitors,
-    ) {
+    let check_at_pos = MoveCheck {
+        position: (x, y),
+        ..check
+    };
+    let valid = if immediate {
+        should_persist_before_exit(check_at_pos, &monitors)
+    } else {
+        should_persist_user_move(check_at_pos, &monitors)
+    };
+    if !valid {
         return;
     }
     if !state.position_dirty.swap(false, Ordering::Relaxed) {
         return;
     }
+    let (lx, ly) = physical_to_logical_position((x, y), &specs);
+    let patch = position_patch(lx, ly);
+    if let Some(obj) = patch.as_object() {
+        let mut cfg = state.config.lock().unwrap();
+        for (k, v) in obj {
+            cfg[k] = v.clone();
+        }
+    }
     let mut core = state.backend.write().await;
     if state.position_generation.load(Ordering::Relaxed) != generation {
         return;
     }
-    core.config.update_config(&position_patch(x, y));
+    core.config.update_config(&patch);
 }
 fn position_patch(x: f64, y: f64) -> Value {
     json!({"windowPosition":{"x":js_round(x),"y":js_round(y)}})
@@ -269,6 +322,48 @@ struct Rect {
     width: f64,
     height: f64,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MonitorSpec {
+    bounds: Rect,
+    work_area: Rect,
+    scale: f64,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ModeLogicalSizes {
+    size: LogicalSize<f64>,
+    min_size: LogicalSize<f64>,
+    max_size: LogicalSize<f64>,
+    resizable: bool,
+}
+fn mode_logical_sizes(mode: &str) -> ModeLogicalSizes {
+    if mode == "pill" {
+        let size = LogicalSize::new(WIDTH, PILL_H);
+        ModeLogicalSizes {
+            size,
+            min_size: size,
+            max_size: size,
+            resizable: false,
+        }
+    } else {
+        ModeLogicalSizes {
+            size: LogicalSize::new(WIDTH, EXPANDED_H),
+            min_size: LogicalSize::new(WIDTH, 380.),
+            max_size: LogicalSize::new(WIDTH, 1200.),
+            resizable: true,
+        }
+    }
+}
+fn apply_mode_logical_sizes(w: &tauri::WebviewWindow, mode: &str, set_current_size: bool) {
+    let sizes = mode_logical_sizes(mode);
+    let _ = w.set_max_size(None::<LogicalSize<f64>>);
+    let _ = w.set_min_size(None::<LogicalSize<f64>>);
+    let _ = w.set_resizable(sizes.resizable);
+    let _ = w.set_min_size(Some(sizes.min_size));
+    let _ = w.set_max_size(Some(sizes.max_size));
+    if set_current_size {
+        let _ = w.set_size(sizes.size);
+    }
+}
 #[derive(Clone, Copy, Debug)]
 struct MoveCheck {
     minimized: bool,
@@ -276,18 +371,187 @@ struct MoveCheck {
     since_mode_change: Duration,
     position: (f64, f64),
 }
+fn rect_intersection_area(a: Rect, b: Rect) -> f64 {
+    if !a.x.is_finite()
+        || !a.y.is_finite()
+        || !a.width.is_finite()
+        || !a.height.is_finite()
+        || a.width <= 0.
+        || a.height <= 0.
+    {
+        return 0.;
+    }
+    let dx = (a.x + a.width).min(b.x + b.width) - a.x.max(b.x);
+    let dy = (a.y + a.height).min(b.y + b.height) - a.y.max(b.y);
+    if dx > 0. && dy > 0. {
+        dx * dy
+    } else {
+        0.
+    }
+}
+fn rect_in_work_areas(rect: Rect, work_areas: &[Rect]) -> bool {
+    work_areas
+        .iter()
+        .any(|&wa| rect_intersection_area(rect, wa) > 0.)
+}
 fn position_in_monitors((x, y): (f64, f64), monitors: &[Rect]) -> bool {
     x.is_finite()
         && y.is_finite()
-        && monitors
-            .iter()
-            .any(|m| x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height)
+        && rect_in_work_areas(
+            Rect {
+                x,
+                y,
+                width: WIDTH,
+                height: PILL_H,
+            },
+            monitors,
+        )
+}
+fn should_persist_before_exit(check: MoveCheck, monitors: &[Rect]) -> bool {
+    !check.minimized && check.visible && position_in_monitors(check.position, monitors)
 }
 fn should_persist_user_move(check: MoveCheck, monitors: &[Rect]) -> bool {
-    !check.minimized
-        && check.visible
+    should_persist_before_exit(check, monitors)
         && check.since_mode_change >= Duration::from_millis(MODE_CHANGE_GUARD_MS)
-        && position_in_monitors(check.position, monitors)
+}
+fn valid_scale(scale: f64) -> f64 {
+    if scale.is_finite() && scale > 0. {
+        scale
+    } else {
+        1.
+    }
+}
+fn scale_for_physical_point((px, py): (f64, f64), monitors: &[MonitorSpec]) -> f64 {
+    if let Some(m) = monitors.iter().find(|m| {
+        px >= m.bounds.x
+            && px < m.bounds.x + m.bounds.width
+            && py >= m.bounds.y
+            && py < m.bounds.y + m.bounds.height
+    }) {
+        return valid_scale(m.scale);
+    }
+    let work_areas: Vec<Rect> = monitors.iter().map(|m| m.work_area).collect();
+    let rect = Rect {
+        x: px,
+        y: py,
+        width: WIDTH,
+        height: PILL_H,
+    };
+    if let Some(idx) = best_monitor_index(&work_areas, rect) {
+        return valid_scale(monitors[idx].scale);
+    }
+    1.
+}
+fn physical_to_logical_position((px, py): (f64, f64), monitors: &[MonitorSpec]) -> (f64, f64) {
+    let s = scale_for_physical_point((px, py), monitors);
+    (px / s, py / s)
+}
+fn logical_rect(r: Rect, scale: f64) -> Rect {
+    let s = valid_scale(scale);
+    Rect {
+        x: r.x / s,
+        y: r.y / s,
+        width: r.width / s,
+        height: r.height / s,
+    }
+}
+fn resolve_initial_pill_bounds(
+    saved_logical: Option<(f64, f64)>,
+    default_mon: MonitorSpec,
+    monitors: &[MonitorSpec],
+) -> Rect {
+    let current = Rect {
+        x: 0.,
+        y: 0.,
+        width: WIDTH,
+        height: PILL_H,
+    };
+    if let Some((raw_x, raw_y)) = saved_logical.filter(|(x, y)| x.is_finite() && y.is_finite()) {
+        let (lx, ly) = (js_round(raw_x), js_round(raw_y));
+        let logical_was: Vec<Rect> = monitors
+            .iter()
+            .map(|m| logical_rect(m.work_area, m.scale))
+            .collect();
+        let pill_log = Rect {
+            x: lx,
+            y: ly,
+            width: WIDTH,
+            height: PILL_H,
+        };
+        if rect_in_work_areas(pill_log, &logical_was) {
+            let mon = best_monitor_index(&logical_was, pill_log)
+                .and_then(|idx| monitors.get(idx).copied())
+                .unwrap_or(default_mon);
+            let s = valid_scale(mon.scale);
+            let phys_pos = ((lx * s).round(), (ly * s).round());
+            return mode_bounds_scaled("pill", current, Some(phys_pos), mon.work_area, s);
+        }
+    }
+    mode_bounds_scaled(
+        "pill",
+        current,
+        None,
+        default_mon.work_area,
+        default_mon.scale,
+    )
+}
+fn record_mode_transition_position(
+    from_mode: &str,
+    to_mode: &str,
+    check: MoveCheck,
+    monitors: &[MonitorSpec],
+    pill_position: &mut Option<(f64, f64)>,
+    mut persist_immediate: impl FnMut(Value),
+) -> bool {
+    let work_areas: Vec<Rect> = monitors.iter().map(|m| m.work_area).collect();
+    if from_mode == "pill"
+        && to_mode == "expanded"
+        && should_persist_before_exit(check, &work_areas)
+    {
+        *pill_position = Some(check.position);
+        let (lx, ly) = physical_to_logical_position(check.position, monitors);
+        persist_immediate(position_patch(lx, ly));
+        return true;
+    }
+    false
+}
+fn flush_exit_position(
+    dirty: &AtomicBool,
+    pill_position: Option<(f64, f64)>,
+    check: MoveCheck,
+    monitors: &[MonitorSpec],
+    mut persist: impl FnMut(Value),
+) -> bool {
+    if !dirty.swap(false, Ordering::Relaxed) {
+        return false;
+    }
+    let Some((x, y)) = pill_position else {
+        return false;
+    };
+    let work_areas: Vec<Rect> = monitors.iter().map(|m| m.work_area).collect();
+    if !should_persist_before_exit(
+        MoveCheck {
+            position: (x, y),
+            ..check
+        },
+        &work_areas,
+    ) {
+        return false;
+    }
+    let (lx, ly) = physical_to_logical_position((x, y), monitors);
+    persist(position_patch(lx, ly));
+    true
+}
+fn monitor_specs(w: &tauri::WebviewWindow) -> Vec<MonitorSpec> {
+    w.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| MonitorSpec {
+            bounds: monitor_rect(m, false),
+            work_area: monitor_rect(m, true),
+            scale: m.scale_factor(),
+        })
+        .collect()
 }
 fn window_move_check(w: &tauri::WebviewWindow, state: &AppState) -> (MoveCheck, Vec<Rect>) {
     let b = bounds(w);
@@ -301,7 +565,7 @@ fn window_move_check(w: &tauri::WebviewWindow, state: &AppState) -> (MoveCheck, 
         .available_monitors()
         .unwrap_or_default()
         .iter()
-        .map(|m| monitor_rect(m, false))
+        .map(|m| monitor_rect(m, true))
         .collect();
     (
         MoveCheck {
@@ -423,14 +687,25 @@ fn change_mode(app: &tauri::AppHandle, mode: &str) -> String {
         return state.mode.lock().unwrap().clone();
     };
     let current = bounds(&w);
-    let (check, monitors) = window_move_check(&w, &state);
-    if *state.mode.lock().unwrap() == "pill"
-        && mode == "expanded"
-        && !check.minimized
-        && check.visible
-        && position_in_monitors((current.x, current.y), &monitors)
+    let (check, _) = window_move_check(&w, &state);
+    let specs = monitor_specs(&w);
+    let prev_mode = state.mode.lock().unwrap().clone();
     {
-        *state.pill_position.lock().unwrap() = Some((current.x, current.y));
+        let mut pill_pos = state.pill_position.lock().unwrap();
+        record_mode_transition_position(
+            &prev_mode,
+            mode,
+            MoveCheck {
+                position: (current.x, current.y),
+                ..check
+            },
+            &specs,
+            &mut pill_pos,
+            |patch| {
+                state.position_dirty.store(false, Ordering::Relaxed);
+                write_position_to_backend(&state, &patch);
+            },
+        );
     }
     *state.mode.lock().unwrap() = mode.into();
     *state.mode_changed_at.lock().unwrap() = Instant::now();
@@ -444,16 +719,7 @@ fn change_mode(app: &tauri::AppHandle, mode: &str) -> String {
             monitor_rect(&mon, true),
             scale,
         );
-        let width = target.width.round() as u32;
-        let height = target.height.round() as u32;
-        let min_h = ((if mode == "pill" { PILL_H } else { 380. }) * scale).round() as u32;
-        let max_h = ((if mode == "pill" { PILL_H } else { 1200. }) * scale).round() as u32;
-        let _ = w.set_max_size(None::<PhysicalSize<u32>>);
-        let _ = w.set_min_size(None::<PhysicalSize<u32>>);
-        let _ = w.set_resizable(mode != "pill");
-        let _ = w.set_min_size(Some(PhysicalSize::new(width, min_h)));
-        let _ = w.set_max_size(Some(PhysicalSize::new(width, max_h)));
-        let _ = w.set_size(PhysicalSize::new(width, height));
+        apply_mode_logical_sizes(&w, mode, true);
         let _ = w.set_position(PhysicalPosition::new(
             target.x.round() as i32,
             target.y.round() as i32,
@@ -807,6 +1073,32 @@ fn update_tray(app: &tauri::AppHandle) {
         }
     }
 }
+fn fullscreen_reference_rect(pill_position: Option<(f64, f64)>, current_bounds: Rect) -> Rect {
+    let width = if current_bounds.width > 0. {
+        current_bounds.width
+    } else {
+        WIDTH
+    };
+    let height = if current_bounds.height > 0. {
+        current_bounds.height
+    } else {
+        PILL_H
+    };
+    match pill_position {
+        Some((x, y)) => Rect {
+            x,
+            y,
+            width,
+            height,
+        },
+        None => Rect {
+            x: current_bounds.x,
+            y: current_bounds.y,
+            width,
+            height,
+        },
+    }
+}
 fn evaluate_fullscreen(app: &tauri::AppHandle, info: Value) {
     let state = app.state::<AppState>();
     let Some(w) = app.get_webview_window("main") else {
@@ -821,14 +1113,7 @@ fn evaluate_fullscreen(app: &tauri::AppHandle, info: Value) {
     };
     let pos = *state.pill_position.lock().unwrap();
     let b = bounds(&w);
-    let reference = pos
-        .map(|(x, y)| Rect {
-            x,
-            y,
-            width: WIDTH,
-            height: PILL_H,
-        })
-        .unwrap_or(b);
+    let reference = fullscreen_reference_rect(pos, b);
     let same = matching_monitor(&w, reference).is_some_and(|m| {
         let x = info["monX"].as_f64().unwrap_or(0.) + info["monWidth"].as_f64().unwrap_or(0.) / 2.;
         let y = info["monY"].as_f64().unwrap_or(0.) + info["monHeight"].as_f64().unwrap_or(0.) / 2.;
@@ -947,65 +1232,154 @@ fn stop_backend(backend: &server::AppState) {
         tokio::task::yield_now().await;
     });
 }
-fn window_control(app: &tauri::AppHandle, body: &Value) {
-    let Some(w) = app.get_webview_window("main") else {
-        return;
-    };
+trait WindowControlOps {
+    fn set_mode(&mut self, mode: &str);
+    fn ensure_topmost(&mut self);
+    fn hide(&mut self);
+    fn quit(&mut self);
+    fn reload(&mut self);
+    fn unregister_shortcuts(&mut self);
+    fn save_before_exit(&mut self);
+    fn backend(&self) -> &server::AppState;
+    fn restart(&mut self);
+}
+fn dispatch_window_control(body: &Value, ops: &mut impl WindowControlOps) {
     if let Some(mode) = body["mode"]
         .as_str()
         .filter(|m| ["pill", "expanded"].contains(m))
     {
-        change_mode(app, mode);
+        ops.set_mode(mode);
     }
     match body["action"].as_str().unwrap_or("") {
-        "ensureTopmost" => {
-            enforce_topmost(&w, &app.state::<AppState>());
-            delayed_topmost(app, 80);
-            delayed_topmost(app, 300);
+        "ensureTopmost" => ops.ensure_topmost(),
+        "hide" => ops.hide(),
+        "quit" => {
+            ops.save_before_exit();
+            ops.quit();
         }
-        "hide" => {
-            hide_window(&w);
-        }
-        "quit" => app.exit(0),
-        "reload" => {
-            let _ = w.eval("location.reload()");
-        }
+        "reload" => ops.reload(),
         "relaunch" => {
-            let _ = app.global_shortcut().unregister_all();
-            save_before_exit(app);
-            stop_backend(&app.state::<AppState>().backend);
-            app.restart();
+            ops.unregister_shortcuts();
+            ops.save_before_exit();
+            stop_backend(ops.backend());
+            ops.restart();
         }
         _ => {}
     }
 }
-fn save_before_exit(app: &tauri::AppHandle) {
-    let state = app.state::<AppState>();
-    state.position_generation.fetch_add(1, Ordering::Relaxed);
-    if !state.position_dirty.swap(false, Ordering::Relaxed) {
-        return;
+struct AppWindowControlOps<'a> {
+    app: &'a tauri::AppHandle,
+    w: tauri::WebviewWindow,
+    backend: server::AppState,
+}
+impl WindowControlOps for AppWindowControlOps<'_> {
+    fn set_mode(&mut self, mode: &str) {
+        change_mode(self.app, mode);
     }
+    fn ensure_topmost(&mut self) {
+        enforce_topmost(&self.w, &self.app.state::<AppState>());
+        delayed_topmost(self.app, 80);
+        delayed_topmost(self.app, 300);
+    }
+    fn hide(&mut self) {
+        hide_window(&self.w);
+    }
+    fn quit(&mut self) {
+        self.app.exit(0);
+    }
+    fn reload(&mut self) {
+        let _ = self.w.eval("location.reload()");
+    }
+    fn unregister_shortcuts(&mut self) {
+        let _ = self.app.global_shortcut().unregister_all();
+    }
+    fn save_before_exit(&mut self) {
+        save_before_exit(self.app);
+    }
+    fn backend(&self) -> &server::AppState {
+        &self.backend
+    }
+    fn restart(&mut self) {
+        self.app.restart();
+    }
+}
+fn window_control(app: &tauri::AppHandle, body: &Value) {
     let Some(w) = app.get_webview_window("main") else {
         return;
     };
-    let (check, monitors) = window_move_check(&w, &state);
-    let pos = *state.pill_position.lock().unwrap();
-    let Some((x, y)) = pos else {
+    let backend = app.state::<AppState>().backend.clone();
+    let mut ops = AppWindowControlOps { app, w, backend };
+    dispatch_window_control(body, &mut ops);
+}
+fn save_before_exit(app: &tauri::AppHandle) {
+    let state = app.state::<AppState>();
+    state.position_generation.fetch_add(1, Ordering::Relaxed);
+    let Some(w) = app.get_webview_window("main") else {
         return;
     };
-    if !should_persist_user_move(
-        MoveCheck {
-            position: (x, y),
-            ..check
-        },
-        &monitors,
-    ) {
-        return;
-    }
-    tauri::async_runtime::block_on(async {
-        let mut core = state.backend.write().await;
-        core.config.update_config(&position_patch(x, y));
+    let (check, _) = window_move_check(&w, &state);
+    let specs = monitor_specs(&w);
+    let pos = *state.pill_position.lock().unwrap();
+    flush_exit_position(&state.position_dirty, pos, check, &specs, |patch| {
+        write_position_to_backend(&state, &patch);
     });
+}
+const WM_CLOSE_MSG: u32 = 0x0010;
+const WM_QUERYENDSESSION_MSG: u32 = 0x0011;
+const WM_ENDSESSION_MSG: u32 = 0x0016;
+fn is_close_or_session_end_message(msg: u32, wparam: usize) -> bool {
+    match msg {
+        WM_CLOSE_MSG | WM_QUERYENDSESSION_MSG => true,
+        WM_ENDSESSION_MSG => wparam != 0,
+        _ => false,
+    }
+}
+#[cfg(windows)]
+static PREV_MAIN_WNDPROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+#[cfg(windows)]
+static MAIN_CLOSE_CALLBACK: Mutex<Option<Arc<dyn Fn() + Send + Sync>>> = Mutex::new(None);
+#[cfg(windows)]
+unsafe extern "system" fn main_window_proc(
+    hwnd: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    if is_close_or_session_end_message(msg, wparam.0) {
+        let cb = MAIN_CLOSE_CALLBACK.lock().unwrap().clone();
+        if let Some(cb) = cb {
+            cb();
+        }
+    }
+    let prev = PREV_MAIN_WNDPROC.load(Ordering::Relaxed);
+    if prev != 0 {
+        let proc_fn: windows::Win32::UI::WindowsAndMessaging::WNDPROC =
+            Some(std::mem::transmute(prev));
+        windows::Win32::UI::WindowsAndMessaging::CallWindowProcW(
+            proc_fn, hwnd, msg, wparam, lparam,
+        )
+    } else {
+        windows::Win32::UI::WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
+}
+fn install_close_session_hook(w: &tauri::WebviewWindow, on_close: Arc<dyn Fn() + Send + Sync>) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = w.hwnd() {
+        *MAIN_CLOSE_CALLBACK.lock().unwrap() = Some(on_close);
+        unsafe {
+            use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWLP_WNDPROC};
+            let prev = SetWindowLongPtrW(
+                windows::Win32::Foundation::HWND(hwnd.0),
+                GWLP_WNDPROC,
+                main_window_proc as *const () as usize as isize,
+            );
+            if prev != 0 {
+                PREV_MAIN_WNDPROC.store(prev, Ordering::Relaxed);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (w, on_close);
 }
 fn second_instance(app: &tauri::AppHandle, _args: Vec<String>, _cwd: String) {
     if app.try_state::<AppState>().is_none() {
@@ -1107,48 +1481,31 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     })
     .build()?;
     rounded_corners(&win);
+    let close_hook_handle = app.handle().clone();
+    install_close_session_hook(
+        &win,
+        Arc::new(move || {
+            save_before_exit(&close_hook_handle);
+        }),
+    );
     if let Some(primary) = win.primary_monitor()? {
-        let all_monitors: Vec<Rect> = win
-            .available_monitors()
-            .unwrap_or_default()
-            .iter()
-            .map(|m| monitor_rect(m, false))
-            .collect();
-        let default_wa = monitor_rect(&primary, true);
-        let default_scale = primary.scale_factor();
-        let saved = cfg["windowPosition"]["x"]
+        let specs = monitor_specs(&win);
+        let default_mon = MonitorSpec {
+            bounds: monitor_rect(&primary, false),
+            work_area: monitor_rect(&primary, true),
+            scale: primary.scale_factor(),
+        };
+        let saved_logical = cfg["windowPosition"]["x"]
             .as_f64()
-            .zip(cfg["windowPosition"]["y"].as_f64())
-            .map(|(x, y)| (js_round(x), js_round(y)))
-            .filter(|&pos| position_in_monitors(pos, &all_monitors));
-        let (wa, scale) = saved
-            .and_then(|(x, y)| {
-                matching_monitor(
-                    &win,
-                    Rect {
-                        x,
-                        y,
-                        width: (WIDTH * default_scale).round(),
-                        height: (PILL_H * default_scale).round(),
-                    },
-                )
-            })
-            .map(|m| (monitor_rect(&m, true), m.scale_factor()))
-            .unwrap_or((default_wa, default_scale));
-        let target = mode_bounds_scaled("pill", bounds(&win), saved, wa, scale);
-        let width = target.width.round() as u32;
-        let height = target.height.round() as u32;
+            .zip(cfg["windowPosition"]["y"].as_f64());
+        let target = resolve_initial_pill_bounds(saved_logical, default_mon, &specs);
         *app.state::<AppState>().pill_position.lock().unwrap() = Some((target.x, target.y));
         *app.state::<AppState>().mode_changed_at.lock().unwrap() = Instant::now();
-        let _ = win.set_min_size(None::<PhysicalSize<u32>>);
-        let _ = win.set_max_size(None::<PhysicalSize<u32>>);
-        let _ = win.set_size(PhysicalSize::new(width, height));
+        apply_mode_logical_sizes(&win, "pill", true);
         let _ = win.set_position(PhysicalPosition::new(
             target.x.round() as i32,
             target.y.round() as i32,
         ));
-        let _ = win.set_min_size(Some(PhysicalSize::new(width, height)));
-        let _ = win.set_max_size(Some(PhysicalSize::new(width, height)));
     }
     let window_handle = app.handle().clone();
     win.on_window_event(move |event| {
@@ -1162,6 +1519,12 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                         state.position_dirty.store(true, Ordering::Relaxed);
                         persist_position(&window_handle, false);
                     }
+                }
+            }
+            tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                if let Some(w) = window_handle.get_webview_window("main") {
+                    let mode = state.mode.lock().unwrap().clone();
+                    apply_mode_logical_sizes(&w, &mode, mode == "pill");
                 }
             }
             tauri::WindowEvent::Focused(false) => delayed_topmost(&window_handle, 450),
@@ -1293,14 +1656,26 @@ fn main() {
         }
         return;
     }
-    let headless = std::env::args().any(|a| a == "--headless");
+    let headless = is_headless_args(std::env::args());
     if headless {
-        let config = load_runtime_config();
-        let running = match tauri::async_runtime::block_on(async {
-            server::start(server::Core::new(config, true)).await
-        }) {
+        let exe = std::env::current_exe().unwrap_or_default();
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let port = std::env::var("AIPULSE_PORT").ok();
+        let running = match run_headless_start(
+            std::env::var_os("AIPULSE_HOME").map(std::path::PathBuf::from),
+            &exe,
+            &cwd,
+            port.as_deref().or(if cfg!(debug_assertions) {
+                Some("19877")
+            } else {
+                None
+            }),
+        ) {
             Ok(r) => r,
-            Err(err) => fatal_exit(&err.to_string()),
+            Err((code, msg)) => {
+                eprintln!("[AI Pulse] {msg}");
+                std::process::exit(code.max(1));
+            }
         };
         println!(
             "[AI Pulse] Servidor en http://127.0.0.1:{} (ya activo: {})",
@@ -1479,25 +1854,218 @@ mod tests {
             &[245, 158, 11, 255]
         );
     }
+    fn skip_comment_or_literal(bytes: &[u8], i: usize) -> Option<usize> {
+        if bytes.get(i..i + 2) == Some(b"//") {
+            let mut j = i + 2;
+            while j < bytes.len() && bytes[j] != b'\n' {
+                j += 1;
+            }
+            return Some(j);
+        }
+        if bytes.get(i..i + 2) == Some(b"/*") {
+            let mut j = i + 2;
+            let mut depth = 1usize;
+            while j < bytes.len() && depth > 0 {
+                if bytes.get(j..j + 2) == Some(b"/*") {
+                    depth += 1;
+                    j += 2;
+                } else if bytes.get(j..j + 2) == Some(b"*/") {
+                    depth -= 1;
+                    j += 2;
+                } else {
+                    j += 1;
+                }
+            }
+            return Some(j);
+        }
+        if bytes.get(i) == Some(&b'r') || bytes.get(i..i + 2) == Some(b"br") {
+            let start = if bytes.get(i) == Some(&b'b') { i + 2 } else { i + 1 };
+            let mut hashes = 0usize;
+            while bytes.get(start + hashes) == Some(&b'#') {
+                hashes += 1;
+            }
+            if bytes.get(start + hashes) == Some(&b'"') {
+                let mut j = start + hashes + 1;
+                while j < bytes.len() {
+                    if bytes[j] == b'"'
+                        && bytes
+                            .get(j + 1..j + 1 + hashes)
+                            .is_some_and(|s| s.iter().all(|&b| b == b'#'))
+                    {
+                        return Some(j + 1 + hashes);
+                    }
+                    j += 1;
+                }
+                return Some(bytes.len());
+            }
+        }
+        if bytes.get(i) == Some(&b'"') {
+            let mut j = i + 1;
+            while j < bytes.len() {
+                if bytes[j] == b'\\' {
+                    j = (j + 2).min(bytes.len());
+                } else if bytes[j] == b'"' {
+                    return Some(j + 1);
+                } else {
+                    j += 1;
+                }
+            }
+            return Some(bytes.len());
+        }
+        if bytes.get(i) == Some(&b'\'') {
+            if bytes.get(i + 1) == Some(&b'\\') {
+                let mut j = i + 3;
+                while j < bytes.len() && j <= i + 10 {
+                    if bytes[j] == b'\'' {
+                        return Some(j + 1);
+                    }
+                    j += 1;
+                }
+            } else if bytes.get(i + 2) == Some(&b'\'') {
+                return Some(i + 3);
+            }
+        }
+        None
+    }
+
+    fn strip_cfg_test_items(src: &str) -> String {
+        let bytes = src.as_bytes();
+        let mut out = String::with_capacity(src.len());
+        let mut last = 0usize;
+        let mut i = 0usize;
+        let marker = b"#[cfg(test)]";
+        while i < bytes.len() {
+            if let Some(next) = skip_comment_or_literal(bytes, i) {
+                i = next;
+                continue;
+            }
+            if bytes.get(i..i + marker.len()) == Some(marker) {
+                out.push_str(&src[last..i]);
+                i += marker.len();
+                loop {
+                    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                        i += 1;
+                    }
+                    if let Some(next) = skip_comment_or_literal(bytes, i) {
+                        i = next;
+                        continue;
+                    }
+                    if bytes.get(i..i + 2) == Some(b"#[") {
+                        let mut depth = 0usize;
+                        while i < bytes.len() {
+                            if let Some(next) = skip_comment_or_literal(bytes, i) {
+                                i = next;
+                                continue;
+                            }
+                            if bytes[i] == b'[' {
+                                depth += 1;
+                            } else if bytes[i] == b']' {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    i += 1;
+                                    break;
+                                }
+                            }
+                            i += 1;
+                        }
+                        continue;
+                    }
+                    break;
+                }
+                let mut paren_depth = 0usize;
+                let mut bracket_depth = 0usize;
+                let mut brace_depth = 0usize;
+                let mut saw_brace = false;
+                while i < bytes.len() {
+                    if let Some(next) = skip_comment_or_literal(bytes, i) {
+                        i = next;
+                        continue;
+                    }
+                    match bytes[i] {
+                        b'(' if !saw_brace => {
+                            paren_depth += 1;
+                            i += 1;
+                        }
+                        b')' if !saw_brace => {
+                            paren_depth = paren_depth.saturating_sub(1);
+                            i += 1;
+                        }
+                        b'[' if !saw_brace => {
+                            bracket_depth += 1;
+                            i += 1;
+                        }
+                        b']' if !saw_brace => {
+                            bracket_depth = bracket_depth.saturating_sub(1);
+                            i += 1;
+                        }
+                        b';' | b',' if !saw_brace && paren_depth == 0 && bracket_depth == 0 => {
+                            i += 1;
+                            break;
+                        }
+                        b'{' if paren_depth == 0 && bracket_depth == 0 => {
+                            saw_brace = true;
+                            brace_depth += 1;
+                            i += 1;
+                        }
+                        b'}' if saw_brace => {
+                            brace_depth = brace_depth.saturating_sub(1);
+                            i += 1;
+                            if brace_depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {
+                            i += 1;
+                        }
+                    }
+                }
+                last = i;
+                continue;
+            }
+            i += 1;
+        }
+        out.push_str(&src[last..]);
+        out
+    }
+
     #[test]
     fn task9_no_compile_time_manifest_dir_in_production_code_and_embedded_icon_present() {
         assert!(!EMBEDDED_ICON_ICO.is_empty());
         let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        for entry in walkdir::WalkDir::new(src_dir)
+        for entry in walkdir::WalkDir::new(&src_dir)
             .into_iter()
             .filter_map(Result::ok)
         {
             if entry.path().extension().is_none_or(|ext| ext != "rs") {
                 continue;
             }
+            if entry.path().file_name().is_some_and(|n| n == "tests.rs") {
+                continue;
+            }
             let content = std::fs::read_to_string(entry.path()).unwrap();
-            let prod_part = content.split("#[cfg(test)]").next().unwrap_or(&content);
+            let prod_part = strip_cfg_test_items(&content);
             assert!(
                 !prod_part.contains("CARGO_MANIFEST_DIR"),
                 "{} contiene CARGO_MANIFEST_DIR en código no-test",
                 entry.path().display()
             );
         }
+        let server_mod = std::fs::read_to_string(src_dir.join("server").join("mod.rs")).unwrap();
+        let stripped_server = strip_cfg_test_items(&server_mod);
+        assert!(
+            stripped_server.contains("pub fn new(config: Config, standalone: bool) -> Self"),
+            "strip_cfg_test_items no debe truncar Core::new tras #[cfg(test)] mod tests;"
+        );
+        let injected = server_mod.replacen(
+            "pub fn new(config: Config, standalone: bool) -> Self {",
+            "pub fn new(config: Config, standalone: bool) -> Self { let _ = env!(\"CARGO_MANIFEST_DIR\");",
+            1,
+        );
+        assert!(
+            strip_cfg_test_items(&injected).contains("CARGO_MANIFEST_DIR"),
+            "debe detectar CARGO_MANIFEST_DIR dentro de Core::new"
+        );
+
         let d = tempfile::tempdir().unwrap();
         let icon_file = d.path().join("assets").join("icon.ico");
         std::fs::create_dir_all(icon_file.parent().unwrap()).unwrap();
@@ -1517,6 +2085,19 @@ mod tests {
         .expect("debe fallar sin config.example.json");
         assert_ne!(err.0, 0);
         assert!(err.1.contains("config.example.json"));
+
+        let invalid_home = d.path().join("no-existe");
+        let err_invalid_home = load_config_or_error(
+            Some(invalid_home),
+            &d.path().join("AI Pulse Widget.exe"),
+            d.path(),
+            Some("19877"),
+        )
+        .err()
+        .expect("debe fallar si AIPULSE_HOME no contiene config.example.json");
+        assert_ne!(err_invalid_home.0, 0);
+        assert!(err_invalid_home.1.contains("config.example.json"));
+
         assert_eq!(
             busy_port_message(19877),
             "Otra instancia de AI Pulse ocupa el puerto 19877"
@@ -1573,13 +2154,13 @@ mod tests {
                 x: 0.,
                 y: 0.,
                 width: 1920.,
-                height: 1080.,
+                height: 1040.,
             },
             Rect {
                 x: 1920.,
                 y: 0.,
                 width: 3840.,
-                height: 2160.,
+                height: 2088.,
             },
         ];
         let base = MoveCheck {
@@ -1589,6 +2170,14 @@ mod tests {
             position: (2500., 120.),
         };
         assert!(should_persist_user_move(base, &monitors));
+        // Parcialmente fuera por la izquierda pero intersectando el work area (736 - 100 = 636px visibles)
+        assert!(should_persist_user_move(
+            MoveCheck {
+                position: (-100., 50.),
+                ..base
+            },
+            &monitors
+        ));
         assert!(!should_persist_user_move(
             MoveCheck {
                 minimized: true,
@@ -1610,7 +2199,7 @@ mod tests {
             },
             &monitors
         ));
-        for offscreen in [(-32000., -32000.), (-100., 50.), (6000., 100.), (100., 3000.)] {
+        for offscreen in [(-32000., -32000.), (-800., 50.), (6000., 100.), (100., 3000.)] {
             assert!(!should_persist_user_move(
                 MoveCheck {
                     position: offscreen,
@@ -1688,12 +2277,288 @@ mod tests {
             .unwrap();
         let running = tauri::async_runtime::block_on(server::start(server::Core::new(cfg, false)))
             .unwrap();
-        stop_backend(&running.state);
-        // Si stop_backend paró el core, wait() retorna de inmediato sin bloquear.
-        tauri::async_runtime::block_on(async {
-            tokio::time::timeout(Duration::from_millis(200), running.wait())
-                .await
-                .expect("core.stop() debe cerrar el servidor antes de restart");
-        });
+        let state = running.state.clone();
+        let mut wait_opt = Some(running);
+        let mut order = Vec::new();
+        struct TestOps {
+            state: server::AppState,
+            wait_opt: Option<server::RunningServer>,
+            order: Vec<&'static str>,
+        }
+        impl WindowControlOps for TestOps {
+            fn set_mode(&mut self, _mode: &str) {
+                self.order.push("set_mode");
+            }
+            fn ensure_topmost(&mut self) {
+                self.order.push("ensure_topmost");
+            }
+            fn hide(&mut self) {
+                self.order.push("hide");
+            }
+            fn quit(&mut self) {
+                self.order.push("quit");
+            }
+            fn reload(&mut self) {
+                self.order.push("reload");
+            }
+            fn unregister_shortcuts(&mut self) {
+                self.order.push("unregister_shortcuts");
+            }
+            fn save_before_exit(&mut self) {
+                self.order.push("save_before_exit");
+            }
+            fn backend(&self) -> &server::AppState {
+                &self.state
+            }
+            fn restart(&mut self) {
+                let running = self.wait_opt.take().expect("running instance");
+                tauri::async_runtime::block_on(async {
+                    tokio::time::timeout(Duration::from_millis(200), running.wait())
+                        .await
+                        .expect("stop_backend debe haber cerrado el servidor ANTES de restart()");
+                });
+                self.order.push("restart");
+            }
+        }
+        let mut ops = TestOps {
+            state,
+            wait_opt: wait_opt.take(),
+            order: Vec::new(),
+        };
+        dispatch_window_control(&json!({"mode":"expanded","action":"relaunch"}), &mut ops);
+        order.extend(ops.order);
+        assert_eq!(
+            order,
+            vec![
+                "set_mode",
+                "unregister_shortcuts",
+                "save_before_exit",
+                "restart"
+            ]
+        );
+    }
+    #[test]
+    fn task10_logical_sizes_for_modes_and_logical_position_roundtrip_and_clamp() {
+        let pill_sizes = mode_logical_sizes("pill");
+        assert_eq!(pill_sizes.size, LogicalSize::new(736., 56.));
+        assert_eq!(pill_sizes.min_size, LogicalSize::new(736., 56.));
+        assert_eq!(pill_sizes.max_size, LogicalSize::new(736., 56.));
+        assert!(!pill_sizes.resizable);
+
+        let exp_sizes = mode_logical_sizes("expanded");
+        assert_eq!(exp_sizes.size, LogicalSize::new(736., 640.));
+        assert_eq!(exp_sizes.min_size, LogicalSize::new(736., 380.));
+        assert_eq!(exp_sizes.max_size, LogicalSize::new(736., 1200.));
+        assert!(exp_sizes.resizable);
+
+        let mon_primary = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1080.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1040.,
+            },
+            scale: 1.0,
+        };
+        let mon_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: 1920.,
+                y: 0.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: 1920.,
+                y: 0.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let specs = [mon_primary, mon_hidpi];
+
+        // Posición física en monitor HiDPI (1.5x) se guarda en coordenadas lógicas (DIP)
+        let phys_on_hidpi = (2700., 150.);
+        let logical = physical_to_logical_position(phys_on_hidpi, &specs);
+        assert_eq!(logical, (1800., 100.));
+        assert_eq!(
+            position_patch(logical.0, logical.1),
+            json!({"windowPosition":{"x":1800.0,"y":100.0}})
+        );
+
+        // Al leer windowPosition lógica (1800, 100) vuelve a física (2700, 150) en el monitor 1.5x
+        let restored = resolve_initial_pill_bounds(Some(logical), mon_primary, &specs);
+        assert_eq!(
+            restored,
+            Rect {
+                x: 2700.,
+                y: 150.,
+                width: 1104.,
+                height: 84.,
+            }
+        );
+
+        // Si la posición guardada cae parcialmente fuera del work area (-100, 50), hace clamp a (0, 50) en vez de caer al default
+        let partially_outside =
+            resolve_initial_pill_bounds(Some((-100., 50.)), mon_primary, &specs);
+        assert_eq!(
+            partially_outside,
+            Rect {
+                x: 0.,
+                y: 50.,
+                width: 736.,
+                height: 56.,
+            }
+        );
+
+        // Si cae totalmente fuera (-32000, -32000), cae al default del monitor primario
+        let completely_outside =
+            resolve_initial_pill_bounds(Some((-32000., -32000.)), mon_primary, &specs);
+        assert_eq!(
+            completely_outside,
+            Rect {
+                x: 1920. - 736. - 20.,
+                y: 16.,
+                width: 736.,
+                height: 56.,
+            }
+        );
+    }
+    #[test]
+    fn task10_mode_transition_and_exit_persist_position_without_losing_last_move() {
+        let mon_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: 0.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: 0.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let specs = [mon_hidpi];
+        let mut pill_pos = None;
+        let mut saved_patches = Vec::new();
+        let check = MoveCheck {
+            minimized: false,
+            visible: true,
+            since_mode_change: Duration::from_millis(100), // < 500ms guard
+            position: (1500., 300.),
+        };
+        // Al pasar pill -> expanded guarda la posición en el acto en coordenadas lógicas
+        assert!(record_mode_transition_position(
+            "pill",
+            "expanded",
+            check,
+            &specs,
+            &mut pill_pos,
+            |patch| saved_patches.push(patch),
+        ));
+        assert_eq!(pill_pos, Some((1500., 300.)));
+        assert_eq!(
+            saved_patches,
+            vec![json!({"windowPosition":{"x":1000.0,"y":200.0}})]
+        );
+
+        // En save_before_exit (flush_exit_position) no descarta una posición pendiente válida por el guard de 500 ms
+        let dirty = AtomicBool::new(true);
+        let mut exit_patches = Vec::new();
+        assert!(flush_exit_position(
+            &dirty,
+            Some((1800., 450.)),
+            MoveCheck {
+                since_mode_change: Duration::from_millis(50),
+                ..check
+            },
+            &specs,
+            |patch| exit_patches.push(patch),
+        ));
+        assert!(!dirty.load(Ordering::Relaxed));
+        assert_eq!(
+            exit_patches,
+            vec![json!({"windowPosition":{"x":1200.0,"y":300.0}})]
+        );
+
+        // Mensajes Win32 WM_CLOSE / WM_QUERYENDSESSION / WM_ENDSESSION disparan guardado
+        assert!(is_close_or_session_end_message(WM_CLOSE_MSG, 0));
+        assert!(is_close_or_session_end_message(WM_QUERYENDSESSION_MSG, 0));
+        assert!(is_close_or_session_end_message(WM_ENDSESSION_MSG, 1));
+        assert!(!is_close_or_session_end_message(WM_ENDSESSION_MSG, 0));
+        assert!(!is_close_or_session_end_message(0x000F, 0));
+
+        let script = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("scripts")
+                .join("instalar-widget.ps1"),
+        )
+        .unwrap();
+        let close_idx = script
+            .find("CloseMainWindow()")
+            .expect("instalar-widget.ps1 debe llamar CloseMainWindow()");
+        let force_idx = script
+            .find("Stop-Process -Force")
+            .expect("instalar-widget.ps1 debe conservar fallback Stop-Process -Force");
+        assert!(
+            close_idx < force_idx && script.contains("5000"),
+            "CloseMainWindow() con espera de 5 s debe ejecutarse antes de Stop-Process -Force"
+        );
+    }
+    #[test]
+    fn task10_fullscreen_reference_uses_real_physical_outer_size_and_headless_never_shows_messagebox() {
+        let mon_primary = Rect {
+            x: 0.,
+            y: 0.,
+            width: 1920.,
+            height: 1080.,
+        };
+        let mon_hidpi = Rect {
+            x: 1920.,
+            y: 0.,
+            width: 3840.,
+            height: 2160.,
+        };
+        let monitors = [mon_primary, mon_hidpi];
+        let real_bounds = Rect {
+            x: 1400.,
+            y: 100.,
+            width: 1472.,
+            height: 112.,
+        };
+        let reference = fullscreen_reference_rect(Some((1400., 100.)), real_bounds);
+        assert_eq!(reference.width, 1472.);
+        assert_eq!(reference.height, 112.);
+        assert_eq!(best_monitor_index(&monitors, reference), Some(1));
+
+        assert!(!should_show_message_box(true, false, false));
+        assert!(!should_show_message_box(false, true, false));
+        assert!(!should_show_message_box(false, false, true));
+        assert!(should_show_message_box(false, false, false));
+        assert!(is_headless_args(["ai-pulse.exe", "--headless"]));
+        assert!(!is_headless_args(["ai-pulse.exe"]));
+
+        let d = tempfile::tempdir().unwrap();
+        let err = run_headless_start(
+            Some(d.path().join("invalido")),
+            &d.path().join("ai-pulse.exe"),
+            d.path(),
+            Some("19877"),
+        )
+        .err()
+        .expect("headless con AIPULSE_HOME inválido debe devolver error sin MessageBox");
+        assert_ne!(err.0, 0);
+        assert!(err.1.contains("config.example.json"));
     }
 }

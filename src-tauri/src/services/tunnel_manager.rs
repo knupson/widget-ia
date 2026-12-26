@@ -284,24 +284,49 @@ async fn download(root: &Path, client: &reqwest::Client) -> Result<PathBuf, Stri
     }
     unreachable!()
 }
-pub(crate) fn is_dns_error_chain(err: &(dyn std::error::Error + 'static)) -> bool {
-    let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(err);
-    while let Some(e) = cur {
-        if let Some(io_err) = e.downcast_ref::<std::io::Error>() {
-            if matches!(io_err.raw_os_error(), Some(11001 | 11002)) {
-                return true;
-            }
-        }
-        let msg = e.to_string().to_lowercase();
-        if msg.contains("dns")
-            || msg.contains("resolve")
-            || msg.contains("lookup address")
-            || msg.contains("enotfound")
-            || msg.contains("eai_again")
+fn is_dns_io_error(io_err: &std::io::Error) -> bool {
+    if matches!(
+        io_err.kind(),
+        std::io::ErrorKind::ConnectionRefused
+            | std::io::ErrorKind::ConnectionReset
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::TimedOut
+            | std::io::ErrorKind::NotConnected
+            | std::io::ErrorKind::BrokenPipe
+            | std::io::ErrorKind::AddrInUse
+            | std::io::ErrorKind::AddrNotAvailable
+    ) {
+        return false;
+    }
+    if matches!(io_err.raw_os_error(), Some(11001..=11004)) {
+        return true;
+    }
+    if io_err.kind() == std::io::ErrorKind::Other {
+        let msg = io_err.to_string().to_ascii_lowercase();
+        return msg.contains("lookup address")
             || msg.contains("no such host")
             || msg.contains("host not found")
-            || msg.contains("11001")
-            || msg.contains("11002")
+            || msg.contains("enotfound")
+            || msg.contains("eai_again")
+            || msg.contains("name or service not known")
+            || msg.contains("dns error");
+    }
+    false
+}
+pub(crate) fn is_dns_error_chain(err: &(dyn std::error::Error + 'static)) -> bool {
+    if let Some(io_err) = err.downcast_ref::<std::io::Error>() {
+        return is_dns_io_error(io_err);
+    }
+    let mut cur = err.source();
+    while let Some(e) = cur {
+        if let Some(io_err) = e.downcast_ref::<std::io::Error>() {
+            return is_dns_io_error(io_err);
+        }
+        let msg = e.to_string().to_ascii_lowercase();
+        if (msg == "dns error" || msg.starts_with("dns error:"))
+            && e.source()
+                .and_then(|s| s.downcast_ref::<std::io::Error>())
+                .is_none_or(is_dns_io_error)
         {
             return true;
         }
@@ -310,8 +335,7 @@ pub(crate) fn is_dns_error_chain(err: &(dyn std::error::Error + 'static)) -> boo
     false
 }
 pub(crate) fn classify_probe_error(err: &reqwest::Error) -> (String, bool) {
-    let dns = (err.is_connect() && is_dns_error_chain(err)) || is_dns_error_chain(err);
-    (err.to_string(), dns)
+    (err.to_string(), err.is_connect() && is_dns_error_chain(err))
 }
 fn health_threshold(young: bool, immediate: bool) -> u32 {
     if young {
@@ -568,6 +592,25 @@ mod tests {
         assert!(is_dns_error_chain(&wrapped));
         assert_eq!(health_threshold(false, is_dns_error_chain(&wrapped)), 1);
 
+        #[derive(Debug)]
+        struct UrlWithDnsKeywordsError(std::io::Error);
+        impl std::fmt::Display for UrlWithDnsKeywordsError {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("error sending request for url (https://dns-resolve-enotfound-11001.trycloudflare.com/api/widget/compact)")
+            }
+        }
+        impl std::error::Error for UrlWithDnsKeywordsError {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        let non_dns_with_url_keywords = UrlWithDnsKeywordsError(std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            "connection refused",
+        ));
+        assert!(non_dns_with_url_keywords.to_string().contains("dns"));
+        assert!(!is_dns_error_chain(&non_dns_with_url_keywords));
+
         let client = reqwest::Client::builder()
             .timeout(Duration::from_millis(1500))
             .build()
@@ -581,6 +624,15 @@ mod tests {
         let (_reason, immediate) = classify_probe_error(&err);
         assert!(immediate);
         assert_eq!(health_threshold(false, immediate), 1);
+
+        let refused_err = client
+            .get("http://127.0.0.1:1/dns/resolve/enotfound/11001")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(refused_err.to_string().contains("dns"));
+        let (_reason, immediate_refused) = classify_probe_error(&refused_err);
+        assert!(!immediate_refused);
     }
 }
 
