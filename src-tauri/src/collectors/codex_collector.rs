@@ -410,6 +410,7 @@ impl CodexCollector {
                 "currentAction":if open {"Trabajando (actividad reciente)"} else {""}}));
         }
         CollectedData {
+            source_error: false,
             sessions,
             daily_tokens: daily,
             model_tokens: json!({}),

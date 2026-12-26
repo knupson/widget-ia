@@ -76,7 +76,7 @@ impl Core {
         Self {
             config,
             claude: Box::new(ClaudeCollector::default()),
-            agy: Box::new(AgyCollector),
+            agy: Box::new(AgyCollector::default()),
             codex: Box::new(CodexCollector::default()),
             remote: RemoteManager,
             tunnel: TunnelManager,

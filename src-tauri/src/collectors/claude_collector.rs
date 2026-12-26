@@ -244,6 +244,7 @@ impl Collector for ClaudeCollector {
             }
         }
         let mut out = CollectedData {
+            source_error: false,
             sessions: vec![],
             daily_tokens: json!({}),
             model_tokens: json!({}),

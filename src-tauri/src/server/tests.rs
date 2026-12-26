@@ -11,6 +11,7 @@ fn fixture() -> (tempfile::TempDir, AppState) {
     .unwrap();
     cfg.update_config(&json!({"remoteAuthToken":"test-token","ntfyTopic":"test-topic","sshHosts":[{"target":"server","keyPath":"C:/secret/key"}]}));
     let mut c = Core::new(cfg, false);
+    c.agy = Box::new(AgyCollector::at(dir.path().join("agy")));
     c.codex = Box::new(CodexCollector::at(dir.path().join("codex")));
     c.claude = Box::new(ClaudeCollector::at(
         dir.path().join("home"),
@@ -519,6 +520,7 @@ async fn composition_sorting_tokens_transitions_hooks_and_summary() {
     daily[&day] = json!({"input":10,"cacheRead":20,"cacheWrite":5,"output":2,"total":37,"effective":19,"turns":1});
     let session = |id: &str, state: &str, agent: bool, open: bool| json!({"id":id,"sessionId":id,"provider":"claude","projectName":"proyecto","state":state,"isOpen":open,"isHeadless":agent,"updatedAt":t,"tokens":{"total":37,"effective":19}});
     c.claude = Box::new(Fixed(CollectedData {
+        source_error: false,
         sessions: vec![
             session("closed", "closed", false, false),
             session("agent", "running", true, true),
@@ -551,6 +553,7 @@ async fn composition_sorting_tokens_transitions_hooks_and_summary() {
         Some(148.)
     );
     c.claude = Box::new(Fixed(CollectedData {
+        source_error: false,
         sessions: vec![session("main", "waiting_approval", false, true)],
         daily_tokens: json!({}),
         model_tokens: json!({}),
@@ -566,6 +569,7 @@ async fn composition_sorting_tokens_transitions_hooks_and_summary() {
     );
     assert_eq!(c.alerts[0]["message"], "terminó");
     c.claude = Box::new(Fixed(CollectedData {
+        source_error: false,
         sessions: vec![session("main", "running", false, true)],
         daily_tokens: json!({}),
         model_tokens: json!({}),
@@ -628,6 +632,7 @@ async fn javascript_reference_state_and_compact() {
     c.config.value = crate::config::defaults();
     c.config.update_config(&input["config"]);
     let data = |key: &str, quota: &str| CollectedData {
+        source_error: false,
         sessions: input[key]["sessions"].as_array().unwrap().clone(),
         daily_tokens: input[key]["dailyTokens"].clone(),
         model_tokens: input[key]
@@ -681,6 +686,7 @@ async fn ephemeral_listener_and_busy_port_without_handover() {
     let cfg = s.read().await.config.clone();
     let isolated_core = |cfg| {
         let mut core = Core::new(cfg, false);
+        core.agy = Box::new(AgyCollector::at(dir.path().join("agy")));
         core.codex = Box::new(CodexCollector::at(dir.path().join("codex")));
         core.claude = Box::new(ClaudeCollector::at(
             dir.path().join("home"),
@@ -732,4 +738,40 @@ async fn collector_codex_real_llega_a_estado_analitica_y_compacto() {
     assert_eq!(compact["quotas"]["codex5hPct"], 25.);
     assert_eq!(compact["quotas"]["codexStale"], false);
     s.write().await.stop();
+}
+
+#[tokio::test]
+async fn collector_agy_real_llega_a_estado_analitica_y_compacto() {
+    let (dir, state) = fixture();
+    let at = now();
+    let stamp = chrono::DateTime::from_timestamp_millis(at)
+        .unwrap()
+        .to_rfc3339();
+    let path = dir
+        .path()
+        .join("agy/brain/integrado/.system_generated/logs/transcript.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let steps = [
+        json!({"type":"USER_INPUT","created_at":stamp,"content":"Revisá el port"}),
+        json!({"type":"PLANNER_RESPONSE","status":"DONE","thinking":"**Revisando**","created_at":stamp}),
+        json!({"type":"PLANNER_RESPONSE","status":"RUNNING","created_at":stamp,"input_tokens":1200,"cache_read_tokens":800,"output_tokens":300,"tool_calls":[{"name":"run_command","args":{"CommandLine":"cargo test --offline"}}]}),
+    ];
+    std::fs::write(
+        path,
+        steps.iter().map(|v| format!("{v}\n")).collect::<String>(),
+    )
+    .unwrap();
+    // Sin lock, el JS requiere trabajo de fondo o un paso thinking-only para marcar la sesión activa.
+    let snap = value(request(&state, "GET", "/api/state", false, &[], "").await).await;
+    assert_eq!(snap["sessions"][0]["id"], "agy:integrado");
+    assert_eq!(snap["sessions"][0]["state"], "closed");
+    assert_eq!(snap["sessions"][0]["tokens"]["total"], 2300.);
+    assert_eq!(snap["analytics"]["weekly"]["agy"]["total"], 2300.);
+    assert_eq!(snap["agyQuota"]["fiveHour"]["effective"], 2780.);
+    assert!(snap["agyQuota"]["fiveHourPct"].is_null());
+    let compact = value(request(&state, "GET", "/api/widget/compact", false, &[], "").await).await;
+    assert_eq!(compact["quotas"]["agy5hTokens"], 2300.);
+    assert_eq!(compact["quotas"]["agyEstimated"], true);
+    assert!(compact["quotas"]["agy5hPct"].is_null());
+    state.write().await.stop();
 }

@@ -1,0 +1,5686 @@
+[
+  {
+    "name": "empty",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {},
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": null
+  },
+  {
+    "name": "tokens",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"USER_INPUT\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"<USER_REQUEST>  Revisá el port </USER_REQUEST>\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\" Listo\\n con cambios \",\"input_tokens\":100,\"cache_read_tokens\":200,\"output_tokens\":10,\"thinking\":\"**Antes** y **Chequeo final**\"}\n",
+      "settings.json": "{\"model\":\"Argon\",\"gcp\":{\"project\":\"demo\",\"location\":\"us\"}}",
+      "history.jsonl": "{\"conversationId\":\"12345678-1234-1234-1234-123456789012\",\"workspace\":\"E:\\\\Repo\",\"display\":\"Historia\",\"timestamp\":1798211220000}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Argon",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Revisá el port",
+          "projectName": "Repo",
+          "workspace": "E:\\Repo",
+          "updatedAt": 1798211219000,
+          "stepCount": 2,
+          "turns": 1,
+          "lastMessage": "Listo con cambios",
+          "currentAction": "",
+          "tokens": {
+            "input": 100,
+            "cacheRead": 200,
+            "cacheWrite": 0,
+            "output": 10,
+            "total": 310,
+            "effective": 170,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 100,
+          "cacheRead": 200,
+          "output": 10,
+          "total": 310,
+          "effective": 170,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Argon",
+        "gcpProject": "demo",
+        "gcpLocation": "us",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 100,
+          "cacheRead": 200,
+          "output": 10,
+          "total": 310,
+          "effective": 170,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 100,
+          "cacheRead": 200,
+          "output": 10,
+          "total": 310,
+          "effective": 170,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 100,
+          "cacheRead": 200,
+          "output": 10,
+          "total": 310,
+          "effective": 170,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 100,
+          "cacheRead": 200,
+          "output": 10,
+          "total": 310,
+          "effective": 170,
+          "turns": 1
+        },
+        "burnRatePerHour": 310,
+        "cacheHitPct": 65,
+        "pool": {
+          "tokens": 310,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 100,
+      "cacheReadTokens": 200,
+      "outputTokens": 10,
+      "totalTokens": 310,
+      "effectiveTokens": 170,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 100,
+          "cacheRead": 200,
+          "output": 10,
+          "total": 310,
+          "effective": 170,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 100,
+          "cacheRead": 200,
+          "output": 10,
+          "total": 310,
+          "effective": 170,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "Chequeo final",
+      "lastErrorText": "",
+      "lastUserPrompt": "Revisá el port",
+      "lastAssistantText": "Listo con cambios",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 2
+    }
+  },
+  {
+    "name": "thinking",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"thinking\":\"**Preparando**\"}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": true,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "running",
+          "stateLabel": "Activa",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "",
+          "currentAction": "🧠 Generando: Preparando",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "transcriptState": "running",
+      "isStreamingIncomplete": true,
+      "lastThinkingTitle": "Preparando",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "thinking-old",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T14:55:20.000Z\",\"thinking\":\"**Preparando**\"}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798210520000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998011": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "Preparando",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798210520000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "ask",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"tool_calls\":[{\"name\":\"ask_question\",\"args\":{\"questions\":[{\"question\":\"¿Seguimos?\"}]}}]}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "¿Seguimos?",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_approval",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": {
+        "name": "ask_question",
+        "detail": ""
+      },
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": "¿Seguimos?",
+      "lastActivityAt": 1798211219000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "tool",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"tool_calls\":[{\"name\":\"run_command\",\"args\":{\"CommandLine\":\"cargo test --offline\"}}]}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "transcriptState": "running",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": {
+        "name": "run_command",
+        "detail": "cargo test --offline"
+      },
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "background",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Tool is running as a background task with task id: bg1\\nTask Description: compilación\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Espero\",\"input_tokens\":10}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": true,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "running",
+          "stateLabel": "Activa",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 2,
+          "turns": 1,
+          "lastMessage": "Espero",
+          "currentAction": "⏳ Background: compilación",
+          "tokens": {
+            "input": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 10,
+            "effective": 10,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 10,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 10,
+          "effective": 10,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 10,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 10,
+          "effective": 10,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 10,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 10,
+          "effective": 10,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 10,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 10,
+          "effective": 10,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 10,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 10,
+          "effective": 10,
+          "turns": 1
+        },
+        "burnRatePerHour": 10,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 10,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 10,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 10,
+      "effectiveTokens": 10,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 10,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 10,
+          "effective": 10,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 10,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 10,
+          "effective": 10,
+          "turns": 1
+        }
+      },
+      "transcriptState": "running",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "Espero",
+      "currentToolCall": null,
+      "activeBgTasks": [
+        {
+          "taskId": "bg1",
+          "detail": "compilación",
+          "isDaemon": false,
+          "startedAt": 1798211219000
+        }
+      ],
+      "activeBgTask": {
+        "taskId": "bg1",
+        "detail": "compilación",
+        "isDaemon": false,
+        "startedAt": 1798211219000
+      },
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 2
+    }
+  },
+  {
+    "name": "daemon",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"tool_calls\":[{\"name\":\"run_command\",\"args\":{\"IsDaemon\":\"TRUE\"}}]}\n{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Tool is running in the background with task id: daemon\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Listo\"}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 3,
+          "turns": 2,
+          "lastMessage": "Listo",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 2
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 2
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 2
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 2
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 2
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 2
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 2,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 2
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 2
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "Listo",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 3
+    }
+  },
+  {
+    "name": "cancel",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Tool is running as a background task with task id: bg1\"}\n{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Task \\\"bg1\\\" completed\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Terminó\"}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 3,
+          "turns": 1,
+          "lastMessage": "Terminó",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "Terminó",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 3
+    }
+  },
+  {
+    "name": "status-and-sender",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Task: bg2 Status: RUNNING\"}\n{\"type\":\"SYSTEM_MESSAGE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"(sender=bg2) Hecho\"}\n{\"type\":\"ERROR_MESSAGE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"error\":\"Error: Stream interrumpido\"}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 3,
+          "turns": 0,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 0
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 0,
+      "dailyTokens": {},
+      "slotTokens": {},
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "Stream interrumpido",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 3
+    }
+  },
+  {
+    "name": "kill",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Task: bg2 Status: RUNNING\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"tool_calls\":[{\"name\":\"manage_task\",\"args\":{\"Action\":\"\\\"kill\\\"\",\"TaskId\":\"\\\"bg2\\\"\"}}]}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 2,
+          "turns": 1,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 1
+        }
+      },
+      "transcriptState": "running",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": {
+        "name": "manage_task",
+        "detail": ""
+      },
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 2
+    }
+  },
+  {
+    "name": "zero-tasks",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Task: bg2 Status: RUNNING\"}\n{\"type\":\"GENERIC\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"You have 0 background task(s) currently running\"}\n{\"type\":\"ERROR_MESSAGE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\"}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 3,
+          "turns": 0,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 0
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 0,
+      "dailyTokens": {},
+      "slotTokens": {},
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "Stream o llamada interrumpida",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 3
+    }
+  },
+  {
+    "name": "database",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"content\":\"Trabajando\",\"input_tokens\":1000,\"cache_read_tokens\":3000,\"output_tokens\":50}\n",
+      "log/cli-demo.log": "Print mode: starting\nCreated conversation 12345678-1234-1234-1234-123456789012\n"
+    },
+    "rows": [
+      {
+        "conversation_id": "12345678-1234-1234-1234-123456789012",
+        "title": " Título DB ",
+        "preview": "Vista previa",
+        "step_count": 30,
+        "last_modified_time": "2026-12-25T15:07:00.000Z",
+        "workspace_uris": "[\"file:///E:/Mi%20Proyecto\"]",
+        "status": "CASCADE_RUN_STATUS_RUNNING",
+        "source": "cli",
+        "agent_name": "",
+        "parent_conversation_id": null,
+        "nesting_depth": 0,
+        "not_fully_idle": 1,
+        "killed": 0,
+        "last_user_input_time": null
+      },
+      {
+        "conversation_id": "child",
+        "title": "Auxiliar",
+        "preview": "Vista previa",
+        "step_count": 30,
+        "last_modified_time": "2026-12-25T15:07:00.000Z",
+        "workspace_uris": "[\"file:///E:/Mi%20Proyecto\"]",
+        "status": "CASCADE_RUN_STATUS_RUNNING",
+        "source": "cli",
+        "agent_name": "",
+        "parent_conversation_id": "12345678-1234-1234-1234-123456789012",
+        "nesting_depth": 0,
+        "not_fully_idle": 1,
+        "killed": 0,
+        "last_user_input_time": null
+      }
+    ],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": true,
+          "isSubagent": false,
+          "isHeadless": true,
+          "parentConversationId": null,
+          "state": "running",
+          "stateLabel": "Activa",
+          "subagentsCount": 1,
+          "backgroundTasksCount": 1,
+          "title": "Título DB",
+          "projectName": "Mi Proyecto",
+          "workspace": "E:\\Mi Proyecto",
+          "updatedAt": 1798211220000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "Trabajando",
+          "currentAction": "🤖 Subagente (1): Auxiliar",
+          "tokens": {
+            "input": 1000,
+            "cacheRead": 3000,
+            "cacheWrite": 0,
+            "output": 50,
+            "total": 4050,
+            "effective": 1550,
+            "turns": 1
+          }
+        },
+        {
+          "id": "agy:child",
+          "sessionId": "child",
+          "provider": "agy",
+          "providerLabel": "AGY Sub",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": true,
+          "isHeadless": false,
+          "parentConversationId": "12345678-1234-1234-1234-123456789012",
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 1,
+          "title": "Auxiliar",
+          "projectName": "Mi Proyecto",
+          "workspace": "E:\\Mi Proyecto",
+          "updatedAt": 1798211220000,
+          "stepCount": 30,
+          "turns": 0,
+          "lastMessage": "Vista previa",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 0
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1000,
+          "cacheRead": 3000,
+          "output": 50,
+          "total": 4050,
+          "effective": 1550,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 1000,
+          "cacheRead": 3000,
+          "output": 50,
+          "total": 4050,
+          "effective": 1550,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 1000,
+          "cacheRead": 3000,
+          "output": 50,
+          "total": 4050,
+          "effective": 1550,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 1000,
+          "cacheRead": 3000,
+          "output": 50,
+          "total": 4050,
+          "effective": 1550,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 1000,
+          "cacheRead": 3000,
+          "output": 50,
+          "total": 4050,
+          "effective": 1550,
+          "turns": 1
+        },
+        "burnRatePerHour": 4050,
+        "cacheHitPct": 74,
+        "pool": {
+          "tokens": 4050,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 1000,
+      "cacheReadTokens": 3000,
+      "outputTokens": 50,
+      "totalTokens": 4050,
+      "effectiveTokens": 1550,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1000,
+          "cacheRead": 3000,
+          "output": 50,
+          "total": 4050,
+          "effective": 1550,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 1000,
+          "cacheRead": 3000,
+          "output": 50,
+          "total": 4050,
+          "effective": 1550,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "Trabajando",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "subagent",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "\n"
+    },
+    "rows": [
+      {
+        "conversation_id": "12345678-1234-1234-1234-123456789012",
+        "title": " Título DB ",
+        "preview": "Vista previa",
+        "step_count": 30,
+        "last_modified_time": "2026-12-25T15:07:00.000Z",
+        "workspace_uris": "[\"file:///E:/Mi%20Proyecto\"]",
+        "status": "CASCADE_RUN_STATUS_IDLE",
+        "source": "cli",
+        "agent_name": "",
+        "parent_conversation_id": "parent",
+        "nesting_depth": 0,
+        "not_fully_idle": 0,
+        "killed": 0,
+        "last_user_input_time": null
+      }
+    ],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY Sub",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": true,
+          "isHeadless": false,
+          "parentConversationId": "parent",
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Título DB",
+          "projectName": "Mi Proyecto",
+          "workspace": "E:\\Mi Proyecto",
+          "updatedAt": 1798211220000,
+          "stepCount": 1,
+          "turns": 0,
+          "lastMessage": "Vista previa",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 0
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "rollingFiveHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "sevenDay": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "oneHour": {
+          "input": 0,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "burnRatePerHour": 0,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 0,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 0,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "effectiveTokens": 0,
+      "turns": 0,
+      "dailyTokens": {},
+      "slotTokens": {},
+      "transcriptState": "idle",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211220000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "weekly-boundaries",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-18T15:07:00.000Z\",\"input_tokens\":100}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T10:07:00.000Z\",\"input_tokens\":200}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T14:07:00.000Z\",\"input_tokens\":300}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:22:00.000Z\",\"input_tokens\":400}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798212120000,
+          "stepCount": 4,
+          "turns": 4,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1000,
+            "effective": 1000,
+            "turns": 4
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-18": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        },
+        "2026-12-25": {
+          "input": 900,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 900,
+          "effective": 900,
+          "turns": 3
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 500,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 500,
+          "effective": 500,
+          "turns": 2
+        },
+        "rollingFiveHour": {
+          "input": 500,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 500,
+          "effective": 500,
+          "turns": 2
+        },
+        "sevenDay": {
+          "input": 600,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 600,
+          "effective": 600,
+          "turns": 3
+        },
+        "oneHour": {
+          "input": 300,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 300,
+          "effective": 300,
+          "turns": 1
+        },
+        "burnRatePerHour": 300,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 500,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 1000,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 1000,
+      "effectiveTokens": 1000,
+      "turns": 4,
+      "dailyTokens": {
+        "2026-12-18": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        },
+        "2026-12-25": {
+          "input": 900,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 900,
+          "effective": 900,
+          "turns": 3
+        }
+      },
+      "slotTokens": {
+        "1997340": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        },
+        "1997992": {
+          "input": 200,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 200,
+          "effective": 200,
+          "turns": 1
+        },
+        "1998008": {
+          "input": 300,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 300,
+          "effective": 300,
+          "turns": 1
+        },
+        "1998013": {
+          "input": 400,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 400,
+          "effective": 400,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798212120000,
+      "stepCount": 4
+    }
+  },
+  {
+    "name": "exhausted-5h",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"input_tokens\":1000}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "exhausted",
+      "source": "no-provider-data",
+      "exhausted": true,
+      "lastSuccessAt": null,
+      "officialApi": null,
+      "window": "5h",
+      "resetAt": 1798214820000
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 1000,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1000,
+            "effective": 1000,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-error",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": 100,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        },
+        "burnRatePerHour": 1000,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 1000,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": 1798214820000,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "exhausted",
+          "source": "no-provider-data",
+          "exhausted": true,
+          "lastSuccessAt": null,
+          "officialApi": null,
+          "window": "5h",
+          "resetAt": 1798214820000
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": 100,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 1000,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 1000,
+      "effectiveTokens": 1000,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "reset-5h",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T13:07:00.000Z\",\"input_tokens\":1000}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"input_tokens\":20}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "recovered",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": null,
+      "window": "5h",
+      "resetAt": 1798207620000,
+      "lastResetAt": 1798207620000
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 2,
+          "turns": 2,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 1020,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1020,
+            "effective": 1020,
+            "turns": 2
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1020,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1020,
+          "effective": 1020,
+          "turns": 2
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-logs",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 20,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 20,
+          "effective": 20,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 1020,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1020,
+          "effective": 1020,
+          "turns": 2
+        },
+        "sevenDay": {
+          "input": 1020,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1020,
+          "effective": 1020,
+          "turns": 2
+        },
+        "oneHour": {
+          "input": 20,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 20,
+          "effective": 20,
+          "turns": 1
+        },
+        "burnRatePerHour": 20,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 1020,
+          "limit": 330000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "recovered",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": null,
+          "window": "5h",
+          "resetAt": 1798207620000,
+          "lastResetAt": 1798207620000
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 1020,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 1020,
+      "effectiveTokens": 1020,
+      "turns": 2,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1020,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1020,
+          "effective": 1020,
+          "turns": 2
+        }
+      },
+      "slotTokens": {
+        "1998004": {
+          "input": 1000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000,
+          "effective": 1000,
+          "turns": 1
+        },
+        "1998012": {
+          "input": 20,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 20,
+          "effective": 20,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 2
+    }
+  },
+  {
+    "name": "exhausted-week",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"input_tokens\":100}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "exhausted",
+      "source": "no-provider-data",
+      "exhausted": true,
+      "lastSuccessAt": null,
+      "officialApi": null,
+      "window": "7d",
+      "resetAt": 1798297620000
+    },
+    "config": {},
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 100,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 100,
+            "effective": 100,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "provider-error",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "GCP Workspace",
+        "gcpLocation": "global",
+        "userTier": "",
+        "fiveHourPct": null,
+        "sevenDayPct": 100,
+        "sevenDayPctExact": 0,
+        "officialWeekly": null,
+        "officialFiveHour": null,
+        "estimatedFiveHourPct": 0,
+        "estimatedSevenDayPct": 0,
+        "fiveHour": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        },
+        "burnRatePerHour": 100,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 100,
+          "limit": 330000000,
+          "startAt": 1797692820000,
+          "resetAt": 1798297620000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 100,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1798297620000,
+        "providerStatus": {
+          "state": "exhausted",
+          "source": "no-provider-data",
+          "exhausted": true,
+          "lastSuccessAt": null,
+          "officialApi": null,
+          "window": "7d",
+          "resetAt": 1798297620000
+        },
+        "updatedAt": 1798211220000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": null,
+            "sd": 100
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 100,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 100,
+      "effectiveTokens": 100,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 100,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 100,
+          "effective": 100,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 1
+    }
+  },
+  {
+    "name": "official",
+    "now": 1798211220000,
+    "id": "12345678-1234-1234-1234-123456789012",
+    "files": {
+      "brain/12345678-1234-1234-1234-123456789012/.system_generated/logs/transcript.jsonl": "{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"2026-12-25T15:06:59.000Z\",\"input_tokens\":1000000}\n"
+    },
+    "rows": [],
+    "provider": {
+      "state": "unknown",
+      "source": "no-provider-data",
+      "exhausted": false,
+      "lastSuccessAt": null,
+      "officialApi": {
+        "available": true,
+        "fetchedAt": 1798211219000,
+        "projectId": "official",
+        "region": "global",
+        "userTier": "standard",
+        "weekly": {
+          "usedPctRounded": 1
+        },
+        "fiveHour": {
+          "usedPctRounded": 65,
+          "resetAt": 1798214820000
+        },
+        "stale": false
+      }
+    },
+    "config": {
+      "agyFiveHourLimitM": 0,
+      "agySevenDayLimitM": 200,
+      "agyPoolLimitM": 400
+    },
+    "expected": {
+      "sessions": [
+        {
+          "id": "agy:12345678-1234-1234-1234-123456789012",
+          "sessionId": "12345678-1234-1234-1234-123456789012",
+          "provider": "agy",
+          "providerLabel": "AGY",
+          "model": "Gemini 4 Argon (Low)",
+          "surface": "cli",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "parentConversationId": null,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "subagentsCount": 0,
+          "backgroundTasksCount": 0,
+          "title": "Sesión AGY 12345678",
+          "projectName": "Workspace General",
+          "workspace": "",
+          "updatedAt": 1798211219000,
+          "stepCount": 1,
+          "turns": 1,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 1000000,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1000000,
+            "effective": 1000000,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1000000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000000,
+          "effective": 1000000,
+          "turns": 1
+        }
+      },
+      "sourceError": false,
+      "agyQuota": {
+        "available": true,
+        "source": "google-api",
+        "estimated": true,
+        "model": "Gemini 4 Argon (Low)",
+        "gcpProject": "official",
+        "gcpLocation": "global",
+        "userTier": "standard",
+        "fiveHourPct": 65,
+        "sevenDayPct": 0,
+        "sevenDayPctExact": 0.3,
+        "officialWeekly": {
+          "usedPctRounded": 1
+        },
+        "officialFiveHour": {
+          "usedPctRounded": 65,
+          "resetAt": 1798214820000
+        },
+        "estimatedFiveHourPct": 4,
+        "estimatedSevenDayPct": 1,
+        "fiveHour": {
+          "input": 1000000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000000,
+          "effective": 1000000,
+          "turns": 1
+        },
+        "rollingFiveHour": {
+          "input": 1000000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000000,
+          "effective": 1000000,
+          "turns": 1
+        },
+        "sevenDay": {
+          "input": 1000000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000000,
+          "effective": 1000000,
+          "turns": 1
+        },
+        "oneHour": {
+          "input": 1000000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000000,
+          "effective": 1000000,
+          "turns": 1
+        },
+        "burnRatePerHour": 1000000,
+        "cacheHitPct": 0,
+        "pool": {
+          "tokens": 1000000,
+          "limit": 400000000,
+          "startAt": 1798162146000,
+          "resetAt": 1798766946000
+        },
+        "limit5hM": 25,
+        "configuredLimit5hM": 25,
+        "limit7dM": 200,
+        "nextFiveHourResetAt": 1798214820000,
+        "nextWeeklyResetAt": 1798766946000,
+        "providerStatus": {
+          "state": "unknown",
+          "source": "no-provider-data",
+          "exhausted": false,
+          "lastSuccessAt": null,
+          "officialApi": {
+            "available": true,
+            "fetchedAt": 1798211219000,
+            "projectId": "official",
+            "region": "global",
+            "userTier": "standard",
+            "weekly": {
+              "usedPctRounded": 1
+            },
+            "fiveHour": {
+              "usedPctRounded": 65,
+              "resetAt": 1798214820000
+            },
+            "stale": false
+          }
+        },
+        "updatedAt": 1798211219000,
+        "officialStale": false,
+        "history": [
+          {
+            "t": 1798128000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798131600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798135200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798138800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798142400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798146000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798149600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798153200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798156800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798160400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798164000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798167600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798171200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798174800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798178400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798182000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798185600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798189200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798192800000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798196400000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798200000000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798203600000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798207200000,
+            "fh": null,
+            "sd": null
+          },
+          {
+            "t": 1798211220000,
+            "fh": 65,
+            "sd": 0
+          }
+        ]
+      }
+    },
+    "transcript": {
+      "inputTokens": 1000000,
+      "cacheReadTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 1000000,
+      "effectiveTokens": 1000000,
+      "turns": 1,
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 1000000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000000,
+          "effective": 1000000,
+          "turns": 1
+        }
+      },
+      "slotTokens": {
+        "1998012": {
+          "input": 1000000,
+          "cacheRead": 0,
+          "output": 0,
+          "total": 1000000,
+          "effective": 1000000,
+          "turns": 1
+        }
+      },
+      "transcriptState": "waiting_input",
+      "isStreamingIncomplete": false,
+      "lastThinkingTitle": "",
+      "lastErrorText": "",
+      "lastUserPrompt": "",
+      "lastAssistantText": "",
+      "currentToolCall": null,
+      "activeBgTasks": [],
+      "activeBgTask": null,
+      "pendingQuestion": null,
+      "lastActivityAt": 1798211219000,
+      "stepCount": 1
+    }
+  }
+]

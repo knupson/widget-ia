@@ -8,3 +8,5 @@ pub mod remote_responder;
 pub mod tunnel_manager;
 pub mod usage_history;
 pub mod window_focuser;
+
+pub mod leveldb_wal;
