@@ -1205,3 +1205,77 @@ async fn task9_handover_retries_bind_every_500ms_until_port_releases() {
     assert!(failed.is_none());
     drop(stubborn);
 }
+
+#[tokio::test]
+async fn task11_admin_shutdown_requires_loopback_and_bearer_token_saves_position_and_stops_core() {
+    let (dir, state) = fixture();
+    // Sin token -> 401
+    assert_eq!(
+        request(&state, "POST", "/api/admin/shutdown", false, &[], "")
+            .await
+            .status(),
+        401
+    );
+    // Token inválido -> 401
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/admin/shutdown",
+            false,
+            &[("authorization", "Bearer wrong-token")],
+            ""
+        )
+        .await
+        .status(),
+        401
+    );
+    // No loopback con token válido -> 403
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/admin/shutdown",
+            true,
+            &[("authorization", "Bearer test-token")],
+            ""
+        )
+        .await
+        .status(),
+        403
+    );
+
+    let weak = Arc::downgrade(&state);
+    let actions = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let actions_seen = actions.clone();
+    let mut rx = state.read().await.shutdown.subscribe();
+    assert!(!*rx.borrow());
+    state.write().await.on_window_control = Some(Arc::new(move |body| {
+        if let Some(action) = body["action"].as_str() {
+            actions_seen.lock().unwrap().push(action.to_owned());
+        }
+        let st = weak.upgrade().unwrap();
+        let mut core = st.try_write().expect("lock libre durante shutdown");
+        core.config
+            .update_config(&json!({"windowPosition":{"x":512,"y":128}}));
+        json!({"ok":true})
+    }));
+
+    let r = request(
+        &state,
+        "POST",
+        "/api/admin/shutdown",
+        false,
+        &[("authorization", "Bearer test-token")],
+        "",
+    )
+    .await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(value(r).await, json!({"ok":true}));
+    assert_eq!(*actions.lock().unwrap(), vec!["shutdown".to_owned()]);
+    assert!(*rx.borrow_and_update());
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join("fixture.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["windowPosition"], json!({"x":512,"y":128}));
+}

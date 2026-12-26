@@ -53,17 +53,61 @@ pub fn defaults() -> Value {
         "agySevenDayLimitM":100,"sshHosts":[]})
 }
 
-fn canonicalize_dir(path: &Path) -> Option<PathBuf> {
-    let canon = std::fs::canonicalize(path).ok()?;
-    #[cfg(windows)]
-    if let Some(s) = canon.to_str() {
-        if let Some(stripped) = s.strip_prefix(r"\\?\") {
-            if !stripped.starts_with(r"UNC\") {
-                return Some(PathBuf::from(stripped));
+pub fn strip_verbatim_prefix(raw: &str) -> String {
+    let s = raw.trim();
+    if let Some(rest) = s
+        .strip_prefix(r"\\?\")
+        .or_else(|| s.strip_prefix("//?/"))
+    {
+        if rest.len() >= 4
+            && rest[..3].eq_ignore_ascii_case("UNC")
+            && matches!(rest.as_bytes()[3], b'\\' | b'/')
+        {
+            let tail = rest[4..].replace('/', r"\");
+            return format!(r"\\{tail}");
+        }
+        return rest.to_owned();
+    }
+    s.to_owned()
+}
+
+fn collapse_components(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) => out.push(p.as_os_str()),
+            Component::RootDir => out.push(comp.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                }
             }
+            Component::Normal(c) => out.push(c),
         }
     }
-    Some(canon)
+    out
+}
+
+pub fn normalize_path(path: &Path) -> PathBuf {
+    let stripped = strip_verbatim_prefix(&path.to_string_lossy());
+    let cleaned = Path::new(&stripped);
+    let abs = if cleaned.is_absolute() {
+        cleaned.to_path_buf()
+    } else {
+        std::path::absolute(cleaned).unwrap_or_else(|_| cleaned.to_path_buf())
+    };
+    let collapsed = collapse_components(&abs);
+    let final_str = strip_verbatim_prefix(&collapsed.to_string_lossy());
+    collapse_components(Path::new(&final_str))
+}
+
+fn canonicalize_dir(path: &Path) -> Option<PathBuf> {
+    if path.as_os_str().is_empty() {
+        return None;
+    }
+    Some(normalize_path(path))
 }
 
 /// La ruta se resuelve sin abrir la configuración. Los tests usan archivos aislados.
@@ -346,6 +390,26 @@ mod tests {
         assert!(discover_home(Some(empty_dir.path().into()), Path::new("app"), d.path()).is_err());
         assert!(
             Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("no")).is_err()
+        );
+    }
+    #[test]
+    fn task11_normalize_path_converts_verbatim_unc_and_preserves_drive_letter() {
+        assert_eq!(
+            normalize_path(Path::new(r"\\?\UNC\server\share\equipo\proyecto\sub\..")),
+            PathBuf::from(r"\\server\share\equipo\proyecto")
+        );
+        assert_eq!(
+            normalize_path(Path::new("//?/UNC/server/share/equipo/proyecto")),
+            PathBuf::from(r"\\server\share\equipo\proyecto")
+        );
+        assert_eq!(
+            normalize_path(Path::new(r"\\?\E:\Repositorios\widget\nested\..")),
+            PathBuf::from(r"E:\Repositorios\widget")
+        );
+        // Unidades mapeadas (ej. Z:\) conservan la letra sin resolver a UNC
+        assert_eq!(
+            normalize_path(Path::new(r"Z:\unidad-mapeada\widget\nested\.\..")),
+            PathBuf::from(r"Z:\unidad-mapeada\widget")
         );
     }
 }

@@ -706,6 +706,14 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                         port,
                     );
                 }
+                if !local {
+                    return json_response(
+                        403,
+                        json!({"ok":false,"error":"Handover solo permitido desde loopback"}),
+                        Some(headers),
+                        port,
+                    );
+                }
                 if c.standalone {
                     let st = state.clone();
                     tokio::spawn(async move {
@@ -714,6 +722,32 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                     });
                 }
                 json!({"ok":true,"standalone":c.standalone})
+            }
+            "/api/admin/shutdown" => {
+                if !valid {
+                    return json_response(
+                        401,
+                        json!({"ok":false,"requiresAuth":true,"error":"Token requerido para shutdown"}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                if !local {
+                    return json_response(
+                        403,
+                        json!({"ok":false,"error":"Shutdown solo permitido desde loopback"}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                let callback = c.on_window_control.clone();
+                drop(c);
+                if let Some(cb) = callback {
+                    let _ = tokio::task::spawn_blocking(move || cb(&json!({"action":"shutdown"})))
+                        .await;
+                }
+                state.write().await.stop();
+                json!({"ok":true})
             }
             _ => return static_response(path, cookie_token.as_deref()),
         };

@@ -27,6 +27,7 @@ impl HooksManager {
                 home.join(".gemini/config/hooks.json"),
             )
         };
+        let root = crate::config::normalize_path(root);
         Self {
             claude,
             agy,
@@ -34,6 +35,7 @@ impl HooksManager {
         }
     }
     pub fn at(home: &Path, root: &Path) -> Self {
+        let root = crate::config::normalize_path(root);
         Self {
             claude: home.join("claude-settings.json"),
             agy: home.join("gemini-hooks.json"),
@@ -43,10 +45,12 @@ impl HooksManager {
     pub fn status(&self, _: &Path) -> Value {
         let claude = claude_status(&read_json(&self.claude).unwrap_or(Value::Null));
         let agy = agy_status(&read_json(&self.agy).unwrap_or(Value::Null));
-        json!({"claudeInstalled":claude=="installed","agyInstalled":agy=="installed","claudeStatus":claude,"agyStatus":agy,"hookScriptPath":self.script})
+        json!({"claudeInstalled":claude=="installed","agyInstalled":agy=="installed","claudeStatus":claude,"agyStatus":agy,"hookScriptPath":crate::config::normalize_path(&self.script)})
     }
     pub fn set_enabled(&self, target: &str, enabled: bool) -> Result<(), String> {
-        let script = self.script.to_string_lossy().replace('\\', "/");
+        let script = crate::config::normalize_path(&self.script)
+            .to_string_lossy()
+            .replace('\\', "/");
         let (path, mut obj) = match target {
             "claude" => {
                 let settings = if self.claude.exists() {
@@ -191,5 +195,35 @@ mod tests {
         let agy = read_json(&h.agy).unwrap();
         let agy_keys: Vec<&str> = agy.as_object().unwrap().keys().map(String::as_str).collect();
         assert_eq!(agy_keys, vec!["first", "middle", "last"]);
+    }
+    #[test]
+    fn task11_hooks_never_write_verbatim_prefix_for_drive_or_unc() {
+        let d = tempfile::tempdir().unwrap();
+        let verbatim_drive = PathBuf::from(format!(r"\\?\{}", d.path().display()));
+        let h_drive = HooksManager::at(d.path(), &verbatim_drive);
+        h_drive.set_enabled("claude", true).unwrap();
+        h_drive.set_enabled("agy", true).unwrap();
+        let claude_raw = std::fs::read_to_string(&h_drive.claude).unwrap();
+        let agy_raw = std::fs::read_to_string(&h_drive.agy).unwrap();
+        assert!(!claude_raw.contains("//?/"), "{claude_raw}");
+        assert!(!claude_raw.contains(r"\\?\"), "{claude_raw}");
+        assert!(!agy_raw.contains("//?/"), "{agy_raw}");
+
+        let unc_root = Path::new(r"\\?\UNC\server\share\widget-ia");
+        let h_unc = HooksManager::at(d.path(), unc_root);
+        h_unc.set_enabled("claude", true).unwrap();
+        h_unc.set_enabled("agy", true).unwrap();
+        let claude_unc = std::fs::read_to_string(&h_unc.claude).unwrap();
+        let agy_unc = std::fs::read_to_string(&h_unc.agy).unwrap();
+        assert!(!claude_unc.contains("//?/"), "{claude_unc}");
+        assert!(!claude_unc.contains(r"\\?\"), "{claude_unc}");
+        assert!(
+            claude_unc.contains("//server/share/widget-ia/src/scripts/local-hook.mjs"),
+            "{claude_unc}"
+        );
+        assert!(
+            agy_unc.contains("//server/share/widget-ia/src/scripts/local-hook.mjs"),
+            "{agy_unc}"
+        );
     }
 }

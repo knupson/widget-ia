@@ -16,13 +16,23 @@ if (-not $SinCompilar) {
 }
 if (-not (Test-Path $rel)) { throw "No existe $rel" }
 
-# Cerrar el widget actual (Rust o Electron): primero CloseMainWindow() (esperar hasta 5 s) y recién si no cierra usar Stop-Process -Force.
+# Cerrar el widget actual (Rust o Electron) de forma ordenada antes de reemplazar el ejecutable.
 $electronIds = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" |
   Where-Object { $_.ExecutablePath -like "$repo*" } |
   ForEach-Object { $_.ProcessId })
 $procs = @(Get-Process | Where-Object { $_.Path -eq $exe -or $electronIds -contains $_.Id })
+$cfgPath = Join-Path $repo 'config.json'
+if ($procs.Count -gt 0 -and (Test-Path $cfgPath)) {
+  try {
+    $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $port = if ($cfg.port) { [int]$cfg.port } else { 19876 }
+    if ($cfg.remoteAuthToken) {
+      [void](Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$port/api/admin/shutdown" -Headers @{ Authorization = "Bearer $($cfg.remoteAuthToken)" } -TimeoutSec 3)
+    }
+  } catch {}
+}
 foreach ($p in $procs) {
-  try { [void]$p.CloseMainWindow() } catch {}
+  try { if (-not $p.HasExited) { [void]$p.CloseMainWindow() } } catch {}
 }
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 while ($sw.ElapsedMilliseconds -lt 5000) {

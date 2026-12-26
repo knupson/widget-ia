@@ -266,46 +266,40 @@ fn persist_position(app: &tauri::AppHandle, immediate: bool) {
         save_position_generation(handle, generation, false).await;
     });
 }
-async fn save_position_generation(handle: tauri::AppHandle, generation: u64, immediate: bool) {
+async fn save_position_generation(handle: tauri::AppHandle, generation: u64, _immediate: bool) {
     let state = handle.state::<AppState>();
     if state.position_generation.load(Ordering::Relaxed) != generation {
+        return;
+    }
+    if !state.position_dirty.load(Ordering::Relaxed) {
         return;
     }
     let Some(w) = handle.get_webview_window("main") else {
         return;
     };
-    let (check, monitors) = window_move_check(&w, &state);
+    let (_, monitors) = window_move_check(&w, &state);
     let specs = monitor_specs(&w);
     let position = *state.pill_position.lock().unwrap();
     let Some((x, y)) = position else {
         return;
     };
-    let check_at_pos = MoveCheck {
-        position: (x, y),
-        ..check
-    };
-    let valid = if immediate {
-        should_persist_before_exit(check_at_pos, &monitors)
-    } else {
-        should_persist_user_move(check_at_pos, &monitors)
-    };
-    if !valid {
+    if !position_in_monitors((x, y), &monitors) {
+        return;
+    }
+    let (lx, ly) = physical_to_logical_position((x, y), &specs);
+    let patch = position_patch(lx, ly);
+    let mut core = state.backend.write().await;
+    if state.position_generation.load(Ordering::Relaxed) != generation {
         return;
     }
     if !state.position_dirty.swap(false, Ordering::Relaxed) {
         return;
     }
-    let (lx, ly) = physical_to_logical_position((x, y), &specs);
-    let patch = position_patch(lx, ly);
     if let Some(obj) = patch.as_object() {
         let mut cfg = state.config.lock().unwrap();
         for (k, v) in obj {
             cfg[k] = v.clone();
         }
-    }
-    let mut core = state.backend.write().await;
-    if state.position_generation.load(Ordering::Relaxed) != generation {
-        return;
     }
     core.config.update_config(&patch);
 }
@@ -421,30 +415,165 @@ fn valid_scale(scale: f64) -> f64 {
         1.
     }
 }
-fn scale_for_physical_point((px, py): (f64, f64), monitors: &[MonitorSpec]) -> f64 {
-    if let Some(m) = monitors.iter().find(|m| {
-        px >= m.bounds.x
-            && px < m.bounds.x + m.bounds.width
-            && py >= m.bounds.y
-            && py < m.bounds.y + m.bounds.height
-    }) {
-        return valid_scale(m.scale);
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct LogicalMonitor {
+    bounds: Rect,
+    work_area: Rect,
+    physical: MonitorSpec,
+}
+fn logical_monitors(monitors: &[MonitorSpec]) -> Vec<LogicalMonitor> {
+    let n = monitors.len();
+    if n == 0 {
+        return Vec::new();
     }
-    let work_areas: Vec<Rect> = monitors.iter().map(|m| m.work_area).collect();
+    let mut placed: Vec<Option<LogicalMonitor>> = vec![None; n];
+    let root_idx = monitors
+        .iter()
+        .position(|m| m.bounds.x == 0. && m.bounds.y == 0.)
+        .or_else(|| {
+            monitors.iter().position(|m| {
+                m.bounds.x <= 0.
+                    && m.bounds.x + m.bounds.width > 0.
+                    && m.bounds.y <= 0.
+                    && m.bounds.y + m.bounds.height > 0.
+            })
+        })
+        .unwrap_or(0);
+    let root = monitors[root_idx];
+    let s_root = valid_scale(root.scale);
+    let root_bounds = Rect {
+        x: root.bounds.x / s_root,
+        y: root.bounds.y / s_root,
+        width: root.bounds.width / s_root,
+        height: root.bounds.height / s_root,
+    };
+    let root_wa = Rect {
+        x: root_bounds.x + (root.work_area.x - root.bounds.x) / s_root,
+        y: root_bounds.y + (root.work_area.y - root.bounds.y) / s_root,
+        width: root.work_area.width / s_root,
+        height: root.work_area.height / s_root,
+    };
+    placed[root_idx] = Some(LogicalMonitor {
+        bounds: root_bounds,
+        work_area: root_wa,
+        physical: root,
+    });
+    while placed.iter().any(Option::is_none) {
+        let mut best: Option<(usize, LogicalMonitor, (i32, f64, f64))> = None;
+        for u_idx in 0..n {
+            if placed[u_idx].is_some() {
+                continue;
+            }
+            let u = monitors[u_idx].bounds;
+            for p in placed.iter().flatten() {
+                let b = p.physical.bounds;
+                let gx = if u.x >= b.x + b.width {
+                    u.x - (b.x + b.width)
+                } else if u.x + u.width <= b.x {
+                    b.x - (u.x + u.width)
+                } else {
+                    0.
+                };
+                let gy = if u.y >= b.y + b.height {
+                    u.y - (b.y + b.height)
+                } else if u.y + u.height <= b.y {
+                    b.y - (u.y + u.height)
+                } else {
+                    0.
+                };
+                let ov_y = ((u.y + u.height).min(b.y + b.height) - u.y.max(b.y)).max(0.);
+                let ov_x = ((u.x + u.width).min(b.x + b.width) - u.x.max(b.x)).max(0.);
+                let shared_edge = (gx <= 1. && ov_y > 0.) || (gy <= 1. && ov_x > 0.);
+                let overlap = if gx <= 1. && ov_y > 0. {
+                    ov_y
+                } else if gy <= 1. && ov_x > 0. {
+                    ov_x
+                } else {
+                    0.
+                };
+                let key = (if shared_edge { 1 } else { 0 }, -(gx + gy), overlap);
+                let replace = best.as_ref().is_none_or(|(_, _, cur)| {
+                    key.partial_cmp(cur) == Some(std::cmp::Ordering::Greater)
+                });
+                if replace {
+                    best = Some((u_idx, *p, key));
+                }
+            }
+        }
+        let Some((u_idx, p, _)) = best else {
+            break;
+        };
+        let u = monitors[u_idx];
+        let s = valid_scale(u.scale);
+        let w = u.bounds.width / s;
+        let h = u.bounds.height / s;
+        let pb = p.physical.bounds;
+        let lx = if u.bounds.x >= pb.x + pb.width - 1. {
+            p.bounds.x + p.bounds.width + (u.bounds.x - (pb.x + pb.width)) / s
+        } else if u.bounds.x + u.bounds.width <= pb.x + 1. {
+            p.bounds.x - w + ((u.bounds.x + u.bounds.width) - pb.x) / s
+        } else {
+            p.bounds.x + (u.bounds.x - pb.x) / s
+        };
+        let ly = if u.bounds.y >= pb.y + pb.height - 1. {
+            p.bounds.y + p.bounds.height + (u.bounds.y - (pb.y + pb.height)) / s
+        } else if u.bounds.y + u.bounds.height <= pb.y + 1. {
+            p.bounds.y - h + ((u.bounds.y + u.bounds.height) - pb.y) / s
+        } else {
+            p.bounds.y + (u.bounds.y - pb.y) / s
+        };
+        let bounds = Rect {
+            x: lx,
+            y: ly,
+            width: w,
+            height: h,
+        };
+        let work_area = Rect {
+            x: lx + (u.work_area.x - u.bounds.x) / s,
+            y: ly + (u.work_area.y - u.bounds.y) / s,
+            width: u.work_area.width / s,
+            height: u.work_area.height / s,
+        };
+        placed[u_idx] = Some(LogicalMonitor {
+            bounds,
+            work_area,
+            physical: u,
+        });
+    }
+    placed.into_iter().flatten().collect()
+}
+fn monitor_for_physical_point(
+    (px, py): (f64, f64),
+    monitors: &[LogicalMonitor],
+) -> Option<LogicalMonitor> {
+    if let Some(m) = monitors.iter().copied().find(|m| {
+        px >= m.physical.bounds.x
+            && px < m.physical.bounds.x + m.physical.bounds.width
+            && py >= m.physical.bounds.y
+            && py < m.physical.bounds.y + m.physical.bounds.height
+    }) {
+        return Some(m);
+    }
+    let work_areas: Vec<Rect> = monitors.iter().map(|m| m.physical.work_area).collect();
     let rect = Rect {
         x: px,
         y: py,
         width: WIDTH,
         height: PILL_H,
     };
-    if let Some(idx) = best_monitor_index(&work_areas, rect) {
-        return valid_scale(monitors[idx].scale);
-    }
-    1.
+    let idx = best_monitor_index(&work_areas, rect)?;
+    monitors.get(idx).copied()
 }
 fn physical_to_logical_position((px, py): (f64, f64), monitors: &[MonitorSpec]) -> (f64, f64) {
-    let s = scale_for_physical_point((px, py), monitors);
-    (px / s, py / s)
+    let log_mons = logical_monitors(monitors);
+    if let Some(m) = monitor_for_physical_point((px, py), &log_mons) {
+        let s = valid_scale(m.physical.scale);
+        return (
+            m.bounds.x + (px - m.physical.bounds.x) / s,
+            m.bounds.y + (py - m.physical.bounds.y) / s,
+        );
+    }
+    (px, py)
 }
 fn logical_rect(r: Rect, scale: f64) -> Rect {
     let s = valid_scale(scale);
@@ -468,10 +597,8 @@ fn resolve_initial_pill_bounds(
     };
     if let Some((raw_x, raw_y)) = saved_logical.filter(|(x, y)| x.is_finite() && y.is_finite()) {
         let (lx, ly) = (js_round(raw_x), js_round(raw_y));
-        let logical_was: Vec<Rect> = monitors
-            .iter()
-            .map(|m| logical_rect(m.work_area, m.scale))
-            .collect();
+        let log_mons = logical_monitors(monitors);
+        let logical_was: Vec<Rect> = log_mons.iter().map(|m| m.work_area).collect();
         let pill_log = Rect {
             x: lx,
             y: ly,
@@ -479,11 +606,22 @@ fn resolve_initial_pill_bounds(
             height: PILL_H,
         };
         if rect_in_work_areas(pill_log, &logical_was) {
-            let mon = best_monitor_index(&logical_was, pill_log)
-                .and_then(|idx| monitors.get(idx).copied())
-                .unwrap_or(default_mon);
+            let log_mon = best_monitor_index(&logical_was, pill_log)
+                .and_then(|idx| log_mons.get(idx).copied())
+                .unwrap_or_else(|| {
+                    let s = valid_scale(default_mon.scale);
+                    LogicalMonitor {
+                        bounds: logical_rect(default_mon.bounds, s),
+                        work_area: logical_rect(default_mon.work_area, s),
+                        physical: default_mon,
+                    }
+                });
+            let mon = log_mon.physical;
             let s = valid_scale(mon.scale);
-            let phys_pos = ((lx * s).round(), (ly * s).round());
+            let phys_pos = (
+                (mon.bounds.x + (lx - log_mon.bounds.x) * s).round(),
+                (mon.bounds.y + (ly - log_mon.bounds.y) * s).round(),
+            );
             return mode_bounds_scaled("pill", current, Some(phys_pos), mon.work_area, s);
         }
     }
@@ -494,6 +632,20 @@ fn resolve_initial_pill_bounds(
         default_mon.work_area,
         default_mon.scale,
     )
+}
+fn record_user_move_position(
+    check: MoveCheck,
+    monitors: &[Rect],
+    pill_position: &mut Option<(f64, f64)>,
+    dirty: &AtomicBool,
+) -> bool {
+    if should_persist_user_move(check, monitors) {
+        *pill_position = Some(check.position);
+        dirty.store(true, Ordering::Relaxed);
+        true
+    } else {
+        false
+    }
 }
 fn record_mode_transition_position(
     from_mode: &str,
@@ -518,24 +670,21 @@ fn record_mode_transition_position(
 fn flush_exit_position(
     dirty: &AtomicBool,
     pill_position: Option<(f64, f64)>,
-    check: MoveCheck,
+    _check: MoveCheck,
     monitors: &[MonitorSpec],
     mut persist: impl FnMut(Value),
 ) -> bool {
-    if !dirty.swap(false, Ordering::Relaxed) {
+    if !dirty.load(Ordering::Relaxed) {
         return false;
     }
     let Some((x, y)) = pill_position else {
         return false;
     };
     let work_areas: Vec<Rect> = monitors.iter().map(|m| m.work_area).collect();
-    if !should_persist_before_exit(
-        MoveCheck {
-            position: (x, y),
-            ..check
-        },
-        &work_areas,
-    ) {
+    if !position_in_monitors((x, y), &work_areas) {
+        return false;
+    }
+    if !dirty.swap(false, Ordering::Relaxed) {
         return false;
     }
     let (lx, ly) = physical_to_logical_position((x, y), monitors);
@@ -1257,6 +1406,12 @@ fn dispatch_window_control(body: &Value, ops: &mut impl WindowControlOps) {
             ops.save_before_exit();
             ops.quit();
         }
+        "shutdown" => {
+            ops.unregister_shortcuts();
+            ops.save_before_exit();
+            stop_backend(ops.backend());
+            ops.quit();
+        }
         "reload" => ops.reload(),
         "relaunch" => {
             ops.unregister_shortcuts();
@@ -1285,7 +1440,11 @@ impl WindowControlOps for AppWindowControlOps<'_> {
         hide_window(&self.w);
     }
     fn quit(&mut self) {
-        self.app.exit(0);
+        let app = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            app.exit(0);
+        });
     }
     fn reload(&mut self) {
         let _ = self.w.eval("location.reload()");
@@ -1514,9 +1673,14 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             tauri::WindowEvent::Moved(_) => {
                 if let Some(w) = window_handle.get_webview_window("main") {
                     let (check, monitors) = window_move_check(&w, &state);
-                    if should_persist_user_move(check, &monitors) {
-                        *state.pill_position.lock().unwrap() = Some(check.position);
-                        state.position_dirty.store(true, Ordering::Relaxed);
+                    let mut pill_pos = state.pill_position.lock().unwrap();
+                    if record_user_move_position(
+                        check,
+                        &monitors,
+                        &mut pill_pos,
+                        &state.position_dirty,
+                    ) {
+                        drop(pill_pos);
                         persist_position(&window_handle, false);
                     }
                 }
@@ -2383,16 +2547,16 @@ mod tests {
         };
         let specs = [mon_primary, mon_hidpi];
 
-        // Posición física en monitor HiDPI (1.5x) se guarda en coordenadas lógicas (DIP)
+        // Posición física en monitor HiDPI (1.5x) se guarda en coordenadas lógicas (DIP) de Chromium/Electron
         let phys_on_hidpi = (2700., 150.);
         let logical = physical_to_logical_position(phys_on_hidpi, &specs);
-        assert_eq!(logical, (1800., 100.));
+        assert_eq!(logical, (2440., 100.));
         assert_eq!(
             position_patch(logical.0, logical.1),
-            json!({"windowPosition":{"x":1800.0,"y":100.0}})
+            json!({"windowPosition":{"x":2440.0,"y":100.0}})
         );
 
-        // Al leer windowPosition lógica (1800, 100) vuelve a física (2700, 150) en el monitor 1.5x
+        // Al leer windowPosition lógica (2440, 100) vuelve a física (2700, 150) en el monitor 1.5x
         let restored = resolve_initial_pill_bounds(Some(logical), mon_primary, &specs);
         assert_eq!(
             restored,
@@ -2505,15 +2669,568 @@ mod tests {
                 .join("instalar-widget.ps1"),
         )
         .unwrap();
-        let close_idx = script
-            .find("CloseMainWindow()")
-            .expect("instalar-widget.ps1 debe llamar CloseMainWindow()");
-        let force_idx = script
-            .find("Stop-Process -Force")
-            .expect("instalar-widget.ps1 debe conservar fallback Stop-Process -Force");
         assert!(
-            close_idx < force_idx && script.contains("5000"),
-            "CloseMainWindow() con espera de 5 s debe ejecutarse antes de Stop-Process -Force"
+            installer_script_follows_shutdown_order(&script),
+            "instalar-widget.ps1 debe llamar /api/admin/shutdown, luego CloseMainWindow(), esperar 5000 ms y recién Stop-Process -Force fuera de comentarios"
+        );
+    }
+    fn installer_script_follows_shutdown_order(script: &str) -> bool {
+        let code = script
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let Some(token_idx) = code.find("ConvertFrom-Json") else {
+            return false;
+        };
+        let Some(auth_idx) = code.find("remoteAuthToken") else {
+            return false;
+        };
+        let Some(shutdown_idx) = code.find("/api/admin/shutdown") else {
+            return false;
+        };
+        let Some(close_idx) = code.find("CloseMainWindow()") else {
+            return false;
+        };
+        let Some(wait_idx) = code[close_idx..]
+            .find("5000")
+            .map(|rel| close_idx + rel)
+        else {
+            return false;
+        };
+        let Some(force_idx) = code[wait_idx..]
+            .find("Stop-Process -Force")
+            .map(|rel| wait_idx + rel)
+        else {
+            return false;
+        };
+        token_idx < shutdown_idx
+            && auth_idx < close_idx
+            && shutdown_idx < close_idx
+            && close_idx < wait_idx
+            && wait_idx < force_idx
+            && !code.contains("Write-Host $cfg.remoteAuthToken")
+            && !code.contains("Write-Output $cfg.remoteAuthToken")
+    }
+    #[test]
+    fn task11_chromium_dip_multimonitor_no_overlap_and_left_top_hidpi() {
+        let mon_primary = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1080.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1040.,
+            },
+            scale: 1.0,
+        };
+        let mon_right_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: 1920.,
+                y: 0.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: 1920.,
+                y: 0.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let specs_right = [mon_primary, mon_right_hidpi];
+        let log_right = logical_monitors(&specs_right);
+        assert_eq!(
+            log_right[0].bounds,
+            Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1080.
+            }
+        );
+        assert_eq!(
+            log_right[1].bounds,
+            Rect {
+                x: 1920.,
+                y: 0.,
+                width: 2560.,
+                height: 1440.
+            }
+        );
+        assert_eq!(
+            rect_intersection_area(log_right[0].bounds, log_right[1].bounds),
+            0.
+        );
+        assert_eq!(
+            rect_intersection_area(log_right[0].work_area, log_right[1].work_area),
+            0.
+        );
+        // Una ventana en primario en x=1300 (que antes caía en 1280..3840 del secundario mal escalado) se queda en primario
+        let on_primary = resolve_initial_pill_bounds(Some((1180., 100.)), mon_primary, &specs_right);
+        assert_eq!(
+            on_primary,
+            Rect {
+                x: 1180.,
+                y: 100.,
+                width: 736.,
+                height: 56.
+            }
+        );
+        // Posición guardada por Electron en el secundario (DIP x=2440, y=100) se restaura en físico (2700, 150)
+        assert_eq!(
+            physical_to_logical_position((2700., 150.), &specs_right),
+            (2440., 100.)
+        );
+        assert_eq!(
+            resolve_initial_pill_bounds(Some((2440., 100.)), mon_primary, &specs_right),
+            Rect {
+                x: 2700.,
+                y: 150.,
+                width: 1104.,
+                height: 84.
+            }
+        );
+
+        // Escenario directo: monitor de mayor escala (150%, 3840x2160) inmediatamente a la izquierda y arriba del primario (100%, 1920x1080)
+        let mon_direct_left_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: -3840.,
+                y: 0.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: -3840.,
+                y: 0.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let mon_direct_top_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: -2160.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: -2160.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let specs_direct_lt = [mon_primary, mon_direct_left_hidpi, mon_direct_top_hidpi];
+        let log_direct_lt = logical_monitors(&specs_direct_lt);
+        assert_eq!(
+            log_direct_lt[1].bounds,
+            Rect {
+                x: -2560.,
+                y: 0.,
+                width: 2560.,
+                height: 1440.
+            }
+        );
+        assert_eq!(
+            log_direct_lt[2].bounds,
+            Rect {
+                x: 0.,
+                y: -1440.,
+                width: 2560.,
+                height: 1440.
+            }
+        );
+        assert_eq!(
+            rect_intersection_area(log_direct_lt[0].bounds, log_direct_lt[1].bounds),
+            0.
+        );
+        assert_eq!(
+            rect_intersection_area(log_direct_lt[0].bounds, log_direct_lt[2].bounds),
+            0.
+        );
+        assert_eq!(
+            physical_to_logical_position((-1800., 150.), &specs_direct_lt),
+            (-1200., 100.)
+        );
+        assert_eq!(
+            resolve_initial_pill_bounds(Some((-1200., 100.)), mon_primary, &specs_direct_lt),
+            Rect {
+                x: -1800.,
+                y: 150.,
+                width: 1104.,
+                height: 84.
+            }
+        );
+        assert_eq!(
+            physical_to_logical_position((300., -900.), &specs_direct_lt),
+            (200., -600.)
+        );
+        assert_eq!(
+            resolve_initial_pill_bounds(Some((200., -600.)), mon_primary, &specs_direct_lt),
+            Rect {
+                x: 300.,
+                y: -900.,
+                width: 1104.,
+                height: 84.
+            }
+        );
+
+        // Escenario con monitor de mayor escala (150%) a la izquierda y arriba en cadena tras monitores 100%
+        let mon_left_100 = MonitorSpec {
+            bounds: Rect {
+                x: -1920.,
+                y: 0.,
+                width: 1920.,
+                height: 1080.,
+            },
+            work_area: Rect {
+                x: -1920.,
+                y: 0.,
+                width: 1920.,
+                height: 1040.,
+            },
+            scale: 1.0,
+        };
+        let mon_far_left_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: -5760.,
+                y: 0.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: -5760.,
+                y: 0.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let mon_top_100 = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: -1080.,
+                width: 1920.,
+                height: 1080.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: -1080.,
+                width: 1920.,
+                height: 1040.,
+            },
+            scale: 1.0,
+        };
+        let mon_far_top_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: -3240.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: -3240.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let specs_chain = [
+            mon_primary,
+            mon_left_100,
+            mon_far_left_hidpi,
+            mon_top_100,
+            mon_far_top_hidpi,
+        ];
+        let log_chain = logical_monitors(&specs_chain);
+        for i in 0..log_chain.len() {
+            for j in (i + 1)..log_chain.len() {
+                assert_eq!(
+                    rect_intersection_area(log_chain[i].bounds, log_chain[j].bounds),
+                    0.,
+                    "superposición entre monitores {i} y {j}"
+                );
+            }
+        }
+        assert_eq!(
+            log_chain[2].bounds,
+            Rect {
+                x: -4480.,
+                y: 0.,
+                width: 2560.,
+                height: 1440.
+            }
+        );
+        assert_eq!(
+            log_chain[4].bounds,
+            Rect {
+                x: 0.,
+                y: -2520.,
+                width: 2560.,
+                height: 1440.
+            }
+        );
+        let log_on_far_left = physical_to_logical_position((-4260., 150.), &specs_chain);
+        assert_eq!(log_on_far_left, (-3480., 100.));
+        assert_eq!(
+            resolve_initial_pill_bounds(Some(log_on_far_left), mon_primary, &specs_chain),
+            Rect {
+                x: -4260.,
+                y: 150.,
+                width: 1104.,
+                height: 84.
+            }
+        );
+        let log_on_far_top = physical_to_logical_position((300., -2340.), &specs_chain);
+        assert_eq!(log_on_far_top, (200., -1920.));
+        assert_eq!(
+            resolve_initial_pill_bounds(Some(log_on_far_top), mon_primary, &specs_chain),
+            Rect {
+                x: 300.,
+                y: -2340.,
+                width: 1104.,
+                height: 84.
+            }
+        );
+
+        // Y cuando el monitor de mayor escala (150%) está en (0,0) a la izquierda y arriba de monitores 100%
+        let mon_root_hidpi = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: 0.,
+                width: 3840.,
+                height: 2160.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: 0.,
+                width: 3840.,
+                height: 2088.,
+            },
+            scale: 1.5,
+        };
+        let mon_right_100 = MonitorSpec {
+            bounds: Rect {
+                x: 3840.,
+                y: 0.,
+                width: 1920.,
+                height: 1080.,
+            },
+            work_area: Rect {
+                x: 3840.,
+                y: 0.,
+                width: 1920.,
+                height: 1040.,
+            },
+            scale: 1.0,
+        };
+        let mon_bottom_100 = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: 2160.,
+                width: 1920.,
+                height: 1080.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: 2160.,
+                width: 1920.,
+                height: 1040.,
+            },
+            scale: 1.0,
+        };
+        let specs_root_hidpi = [mon_root_hidpi, mon_right_100, mon_bottom_100];
+        let log_root_hidpi = logical_monitors(&specs_root_hidpi);
+        assert_eq!(log_root_hidpi[1].bounds.x, 2560.);
+        assert_eq!(log_root_hidpi[2].bounds.y, 1440.);
+        assert_eq!(
+            physical_to_logical_position((4000., 120.), &specs_root_hidpi),
+            (2720., 120.)
+        );
+        assert_eq!(
+            resolve_initial_pill_bounds(Some((2720., 120.)), mon_root_hidpi, &specs_root_hidpi),
+            Rect {
+                x: 4000.,
+                y: 120.,
+                width: 736.,
+                height: 56.
+            }
+        );
+        assert_eq!(
+            physical_to_logical_position((150., 2300.), &specs_root_hidpi),
+            (150., 1580.)
+        );
+        assert_eq!(
+            resolve_initial_pill_bounds(Some((150., 1580.)), mon_root_hidpi, &specs_root_hidpi),
+            Rect {
+                x: 150.,
+                y: 2300.,
+                width: 736.,
+                height: 56.
+            }
+        );
+    }
+    #[test]
+    fn task11_installer_test_ignores_comments_and_verifies_real_code_order() {
+        let only_in_comment = "# ConvertFrom-Json remoteAuthToken /api/admin/shutdown CloseMainWindow() 5000 Stop-Process -Force\nWrite-Host 'nada'\n";
+        assert!(!installer_script_follows_shutdown_order(only_in_comment));
+
+        let wrong_order_with_deceptive_comment = concat!(
+            "# ConvertFrom-Json remoteAuthToken /api/admin/shutdown CloseMainWindow() 5000 Stop-Process -Force\n",
+            "$cfg = Get-Content config.json | ConvertFrom-Json\n",
+            "Invoke-RestMethod http://127.0.0.1:19876/api/admin/shutdown -Headers @{ Authorization = \"Bearer $($cfg.remoteAuthToken)\" }\n",
+            "Stop-Process -Force\n",
+            "$p.CloseMainWindow()\n",
+            "while ($sw.ElapsedMilliseconds -lt 5000) {}\n",
+        );
+        assert!(!installer_script_follows_shutdown_order(
+            wrong_order_with_deceptive_comment
+        ));
+
+        let d = tempfile::tempdir().unwrap();
+        let cfg = Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("0"))
+            .unwrap();
+        let running = tauri::async_runtime::block_on(server::start(server::Core::new(cfg, false)))
+            .unwrap();
+        let state = running.state.clone();
+        struct ShutdownOps {
+            state: server::AppState,
+            wait_opt: Option<server::RunningServer>,
+            order: Vec<&'static str>,
+        }
+        impl WindowControlOps for ShutdownOps {
+            fn set_mode(&mut self, _: &str) {}
+            fn ensure_topmost(&mut self) {}
+            fn hide(&mut self) {}
+            fn reload(&mut self) {}
+            fn restart(&mut self) {}
+            fn unregister_shortcuts(&mut self) {
+                self.order.push("unregister_shortcuts");
+            }
+            fn save_before_exit(&mut self) {
+                self.order.push("save_before_exit");
+            }
+            fn backend(&self) -> &server::AppState {
+                &self.state
+            }
+            fn quit(&mut self) {
+                let running = self.wait_opt.take().expect("running instance");
+                tauri::async_runtime::block_on(async {
+                    tokio::time::timeout(Duration::from_millis(200), running.wait())
+                        .await
+                        .expect("stop_backend debe haber cerrado el servidor ANTES de quit()");
+                });
+                self.order.push("quit");
+            }
+        }
+        let mut ops = ShutdownOps {
+            state,
+            wait_opt: Some(running),
+            order: Vec::new(),
+        };
+        dispatch_window_control(&json!({"action":"shutdown"}), &mut ops);
+        assert_eq!(
+            ops.order,
+            vec!["unregister_shortcuts", "save_before_exit", "quit"]
+        );
+    }
+    #[test]
+    fn task11_move_then_hide_before_debounce_persists_on_exit_and_invalid_keeps_dirty() {
+        let mon = MonitorSpec {
+            bounds: Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1080.,
+            },
+            work_area: Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1040.,
+            },
+            scale: 1.0,
+        };
+        let specs = [mon];
+        let work_areas = [mon.work_area];
+        let dirty = AtomicBool::new(false);
+        let mut pill_pos = Some((1164., 16.));
+
+        // 1. Usuario mueve la ventana visible
+        assert!(record_user_move_position(
+            MoveCheck {
+                minimized: false,
+                visible: true,
+                since_mode_change: Duration::from_millis(800),
+                position: (420., 260.),
+            },
+            &work_areas,
+            &mut pill_pos,
+            &dirty,
+        ));
+        assert_eq!(pill_pos, Some((420., 260.)));
+        assert!(dirty.load(Ordering::Relaxed));
+
+        // 2. Antes de 400 ms se oculta la ventana (y llega un Moved espurio estando oculta)
+        assert!(!record_user_move_position(
+            MoveCheck {
+                minimized: false,
+                visible: false,
+                since_mode_change: Duration::from_millis(850),
+                position: (-32000., -32000.),
+            },
+            &work_areas,
+            &mut pill_pos,
+            &dirty,
+        ));
+        assert_eq!(pill_pos, Some((420., 260.)));
+
+        // 3. Si flush_exit_position recibe una posición inválida, NO limpia dirty antes de validar
+        assert!(!flush_exit_position(
+            &dirty,
+            Some((-32000., -32000.)),
+            MoveCheck {
+                minimized: false,
+                visible: false,
+                since_mode_change: Duration::from_millis(900),
+                position: (-32000., -32000.),
+            },
+            &specs,
+            |_| panic!("no debe persistir posición fuera de pantalla"),
+        ));
+        assert!(
+            dirty.load(Ordering::Relaxed),
+            "dirty debe seguir en true cuando la validación falla"
+        );
+
+        // 4. Al salir con la ventana oculta antes de los 400 ms, flush_exit_position persiste la última posición válida conocida
+        let mut saved = Vec::new();
+        assert!(flush_exit_position(
+            &dirty,
+            pill_pos,
+            MoveCheck {
+                minimized: false,
+                visible: false,
+                since_mode_change: Duration::from_millis(900),
+                position: (-32000., -32000.),
+            },
+            &specs,
+            |patch| saved.push(patch),
+        ));
+        assert!(!dirty.load(Ordering::Relaxed));
+        assert_eq!(
+            saved,
+            vec![json!({"windowPosition":{"x":420.0,"y":260.0}})]
         );
     }
     #[test]
