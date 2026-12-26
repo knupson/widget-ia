@@ -452,8 +452,12 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
             .parse::<std::net::Ipv4Addr>()
             .is_ok_and(|ip| ip.is_private());
     let valid = remote_valid || local_valid || browser_valid || apk_window;
-    let cookie_token =
-        (remote_valid && q.get("token").is_some_and(|s| !s.is_empty())).then(|| token.clone());
+    // La cookie se emite sólo si la clave de la URL es la que coincide.
+    let cookie_token = q
+        .get("token")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && token_matches(&s.to_string(), expected))
+        .map(str::to_owned);
     let ip = if header(headers, "cf-connecting-ip").is_empty() {
         peer
     } else {
