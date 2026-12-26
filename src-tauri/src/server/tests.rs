@@ -10,7 +10,12 @@ fn fixture() -> (tempfile::TempDir, AppState) {
     )
     .unwrap();
     cfg.update_config(&json!({"remoteAuthToken":"test-token","ntfyTopic":"test-topic","sshHosts":[{"target":"server","keyPath":"C:/secret/key"}]}));
-    let c = Core::new(cfg, false);
+    let mut c = Core::new(cfg, false);
+    c.claude = Box::new(ClaudeCollector::at(
+        dir.path().join("home"),
+        dir.path().join("desktop"),
+        dir.path().join("data"),
+    ));
     (dir, Arc::new(RwLock::new(c)))
 }
 async fn request(
@@ -671,15 +676,24 @@ async fn javascript_reference_state_and_compact() {
 }
 #[tokio::test]
 async fn ephemeral_listener_and_busy_port_without_handover() {
-    let (_dir, s) = fixture();
+    let (dir, s) = fixture();
     let cfg = s.read().await.config.clone();
-    let running = start(Core::new(cfg.clone(), false)).await.unwrap();
+    let isolated_core = |cfg| {
+        let mut core = Core::new(cfg, false);
+        core.claude = Box::new(ClaudeCollector::at(
+            dir.path().join("home"),
+            dir.path().join("desktop"),
+            dir.path().join("data"),
+        ));
+        core
+    };
+    let running = start(isolated_core(cfg.clone())).await.unwrap();
     assert!(running.port > 0);
     assert_ne!(running.port, 19876);
     assert!(!running.already_running);
     let mut cfg = cfg;
     cfg.value["port"] = json!(running.port);
-    let second = start(Core::new(cfg, false)).await.unwrap();
+    let second = start(isolated_core(cfg)).await.unwrap();
     assert!(second.already_running);
     running.state.write().await.stop();
     running.wait().await;

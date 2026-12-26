@@ -1,0 +1,997 @@
+[
+  {
+    "name": "empty",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "desktop-live",
+    "now": 1798210800000,
+    "open": true,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/lockfile",
+        "base64": ""
+      },
+      {
+        "path": "Claude/Local Storage/leveldb/000001.log",
+        "base64": "IgBrAGUAeQAiADoAIgBjAGgAYQB0ADoAMQAyADMANAA1ADYANwA4AC0AMQAyADMANAAtADEAMgAzADQALQAxADIAMwA0AC0AMQAyADMANAA1ADYANwA4ADkAYQBiAGMAIgAsACIAdABpAHQAbABlACIAOgAiAEQAcgBhAHcAZQByACIAAAAiAHMAbgBhAHAAcwBoAG8AdABzACIAOgB7ACIAMQAyADMANAA1ADYANwA4AC0AMQAyADMANAAtADEAMgAzADQALQAxADIAMwA0AC0AMQAyADMANAA1ADYANwA4ADkAYQBiAGMAIgA6AHsAIgBzAGUAbABlAGMAdABlAGQASQB0AGUAbQAiADoAbgB1AGwAbAAsACIAYQB0ACIAOgAxADcAOQA4ADIAMQAwADcAOQA5ADUAMAAwAH0AfQAAAA=="
+      },
+      {
+        "path": "Claude/IndexedDB/https_claude.ai_0.indexeddb.blob/1/00/1",
+        "base64": "/xEB1wP01gH/D28iC2NsaWVudFN0YXRlbyIHcXVlcmllc0ECbyIIcXVlcnlLZXlBASIMcHJvamVjdF9saXN0JAABIgVzdGF0ZW8iBGRhdGFvIgVwYWdlc0EBbyIEZGF0YUEBbyIEdXVpZCIEcHJvaiIEbmFtZSILTWkgcHJveWVjdG97AiQAAXsBJAABewF7AXsCbyIIcXVlcnlLZXlBASIWY2hhdF9jb252ZXJzYXRpb25fbGlzdCQAASIFc3RhdGVvIgRkYXRhQQJvIgR1dWlkIiQxMjM0NTY3OC0xMjM0LTEyMzQtMTIzNC0xMjM0NTY3ODlhYmMiBG5hbWVjIkMAbwBuAHYAZQByAHMAYQBjAGkA8wBuACAA4QAgAD3YAN4iBW1vZGVsIgRvcHVzIgxwcm9qZWN0X3V1aWQiBHByb2oiCnVwZGF0ZWRfYXQiGDIwMjYtMTItMjVUMTQ6NTk6NTkuMDAwWnsFbyIEdXVpZCIkYWJjZGVmYWItMTIzNC0xMjM0LTEyMzQtMTIzNDU2Nzg5YWJjIgRuYW1lIglIaXN0b3JpYWwiCmNyZWF0ZWRfYXQiGDIwMjYtMTItMjVUMTQ6MDA6MDAuMDAwWnsDJAACewF7AiQAAnsBewE="
+      },
+      {
+        "path": "Claude/IndexedDB/https_claude.ai_0.indexeddb.leveldb/000001.log",
+        "base64": "AAAAAGABAf8PbyIQY29udmVyc2F0aW9uVXVpZCIkMTIzNDU2NzgtMTIzNC0xMjM0LTEyMzQtMTIzNDU2Nzg5YWJjIgl3cml0dGVuQXROAIBZdNsqekIiDG1lc3NhZ2VDb3VudEkIIgthcHByb3hCeXRlc0ng2gEiBHRyZWVvIgVtb2RlbCIEb3B1cyINY2hhdF9tZXNzYWdlc0ECbyIGc2VuZGVyIgVodW1hbiIEdGV4dCIKSG9sYSBtdW5kbyIKdXBkYXRlZF9hdCIYMjAyNi0xMi0yNVQxNDo1OTo1OC4wMDBaewNvIgZzZW5kZXIiCWFzc2lzdGFudCIHY29udGVudEEBbyIEdHlwZSIEdGV4dCIEdGV4dABjGFIAZQBzAHAAdQBlAHMAdABhACAAPdgA3nsCJAABIgp1cGRhdGVkX2F0IhgyMDI2LTEyLTI1VDE0OjU5OjU5LjAwMFp7AyQAAnsCewU="
+      }
+    ],
+    "expected": {
+      "sessions": [
+        {
+          "id": "claude-app:12345678-1234-1234-1234-123456789abc",
+          "sessionId": "12345678-1234-1234-1234-123456789abc",
+          "pid": null,
+          "provider": "claude",
+          "providerLabel": "Claude App",
+          "surface": "app",
+          "model": "opus",
+          "gitBranch": "",
+          "isOpen": true,
+          "isSubagent": false,
+          "state": "running",
+          "stateLabel": "Activa",
+          "title": "Conversación á 😀",
+          "projectName": "Mi proyecto",
+          "workspace": "https://claude.ai/chat/12345678-1234-1234-1234-123456789abc",
+          "updatedAt": 1798210799500,
+          "turns": 2,
+          "estimated": true,
+          "lastMessage": "Respuesta 😀",
+          "currentAction": "Generando respuesta en Claude App...",
+          "tokens": {
+            "estimated": true,
+            "input": 3,
+            "cacheRead": 3,
+            "cacheWrite": 0,
+            "output": 3,
+            "total": 9,
+            "effective": 18,
+            "turns": 2
+          }
+        },
+        {
+          "id": "claude-app:abcdefab-1234-1234-1234-123456789abc",
+          "sessionId": "abcdefab-1234-1234-1234-123456789abc",
+          "pid": null,
+          "provider": "claude",
+          "providerLabel": "Claude App",
+          "surface": "app",
+          "model": "claude",
+          "gitBranch": "",
+          "isOpen": false,
+          "isSubagent": false,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "title": "Historial",
+          "projectName": "Claude Desktop",
+          "workspace": "https://claude.ai/chat/abcdefab-1234-1234-1234-123456789abc",
+          "updatedAt": 1798207200000,
+          "turns": 1,
+          "estimated": true,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "estimated": true,
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "desktop-closed",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/IndexedDB/https_claude.ai_0.indexeddb.blob/1/00/1",
+        "base64": "/xEB1wP01gH/D28iC2NsaWVudFN0YXRlbyIHcXVlcmllc0ECbyIIcXVlcnlLZXlBASIMcHJvamVjdF9saXN0JAABIgVzdGF0ZW8iBGRhdGFvIgVwYWdlc0EBbyIEZGF0YUEBbyIEdXVpZCIEcHJvaiIEbmFtZSILTWkgcHJveWVjdG97AiQAAXsBJAABewF7AXsCbyIIcXVlcnlLZXlBASIWY2hhdF9jb252ZXJzYXRpb25fbGlzdCQAASIFc3RhdGVvIgRkYXRhQQJvIgR1dWlkIiQxMjM0NTY3OC0xMjM0LTEyMzQtMTIzNC0xMjM0NTY3ODlhYmMiBG5hbWVjIkMAbwBuAHYAZQByAHMAYQBjAGkA8wBuACAA4QAgAD3YAN4iBW1vZGVsIgRvcHVzIgxwcm9qZWN0X3V1aWQiBHByb2oiCnVwZGF0ZWRfYXQiGDIwMjYtMTItMjVUMTQ6NTk6NTkuMDAwWnsFbyIEdXVpZCIkYWJjZGVmYWItMTIzNC0xMjM0LTEyMzQtMTIzNDU2Nzg5YWJjIgRuYW1lIglIaXN0b3JpYWwiCmNyZWF0ZWRfYXQiGDIwMjYtMTItMjVUMTQ6MDA6MDAuMDAwWnsDJAACewF7AiQAAnsBewE="
+      },
+      {
+        "path": "Claude/Session Storage/000001.log",
+        "base64": "eA=="
+      }
+    ],
+    "expected": {
+      "sessions": [
+        {
+          "id": "claude-app:12345678-1234-1234-1234-123456789abc",
+          "sessionId": "12345678-1234-1234-1234-123456789abc",
+          "pid": null,
+          "provider": "claude",
+          "providerLabel": "Claude App",
+          "surface": "app",
+          "model": "opus",
+          "gitBranch": "",
+          "isOpen": false,
+          "isSubagent": false,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "title": "Conversación á 😀",
+          "projectName": "Mi proyecto",
+          "workspace": "https://claude.ai/chat/12345678-1234-1234-1234-123456789abc",
+          "updatedAt": 1798210799000,
+          "turns": 1,
+          "estimated": true,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "estimated": true,
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        },
+        {
+          "id": "claude-app:abcdefab-1234-1234-1234-123456789abc",
+          "sessionId": "abcdefab-1234-1234-1234-123456789abc",
+          "pid": null,
+          "provider": "claude",
+          "providerLabel": "Claude App",
+          "surface": "app",
+          "model": "claude",
+          "gitBranch": "",
+          "isOpen": false,
+          "isSubagent": false,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "title": "Historial",
+          "projectName": "Claude Desktop",
+          "workspace": "https://claude.ai/chat/abcdefab-1234-1234-1234-123456789abc",
+          "updatedAt": 1798207200000,
+          "turns": 1,
+          "estimated": true,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "estimated": true,
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "desktop-telemetry",
+    "now": 1798210800000,
+    "open": true,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/lockfile",
+        "base64": ""
+      },
+      {
+        "path": "Claude/Local Storage/leveldb/000001.ldb",
+        "base64": "ImNvbnZlcnNhdGlvbl91dWlkIjoiMTIzNDU2NzgtMTIzNC0xMjM0LTEyMzQtMTIzNDU2Nzg5YWJjIiwiZXZlbnRUaW1lc3RhbXAiOiIyMDI2LTEyLTI1VDE0OjU5OjU5LjAwMFoiLCJldmVudCI6ImNsYXVkZWFpLm1lc3NhZ2UuZmlyc3RfdGV4dCI="
+      }
+    ],
+    "expected": {
+      "sessions": [
+        {
+          "id": "claude-app:12345678-1234-1234-1234-123456789abc",
+          "sessionId": "12345678-1234-1234-1234-123456789abc",
+          "pid": null,
+          "provider": "claude",
+          "providerLabel": "Claude App",
+          "surface": "app",
+          "model": "claude",
+          "gitBranch": "",
+          "isOpen": true,
+          "isSubagent": false,
+          "state": "running",
+          "stateLabel": "Activa",
+          "title": "Chat 12345678",
+          "projectName": "Claude Desktop",
+          "workspace": "https://claude.ai/chat/12345678-1234-1234-1234-123456789abc",
+          "updatedAt": 1798210799000,
+          "turns": 1,
+          "estimated": true,
+          "lastMessage": "",
+          "currentAction": "Generando respuesta en Claude App...",
+          "tokens": {
+            "estimated": true,
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "desktop-finished",
+    "now": 1798210800000,
+    "open": true,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/lockfile",
+        "base64": ""
+      },
+      {
+        "path": "Claude/Session Storage/000001.log",
+        "base64": "eA=="
+      },
+      {
+        "path": "Claude/IndexedDB/https_claude.ai_0.indexeddb.leveldb/000001.log",
+        "base64": "AAAAAO8AAf8PbyIQY29udmVyc2F0aW9uVXVpZCIkMTIzNDU2NzgtMTIzNC0xMjM0LTEyMzQtMTIzNDU2Nzg5YWJjIgl3cml0dGVuQXROAIBZdNsqekIiDG1lc3NhZ2VDb3VudEkIIgthcHByb3hCeXRlc0ng2gEiBHRyZWVvIg1jaGF0X21lc3NhZ2VzQQFvIgZzZW5kZXIiCWFzc2lzdGFudCIEdGV4dCIFTGlzdG8iC3N0b3BfcmVhc29uIghlbmRfdHVybiIKdXBkYXRlZF9hdCIYMjAyNi0xMi0yNVQxNDo1OTo1OS4wMDBaewQkAAF7AXsF"
+      }
+    ],
+    "expected": {
+      "sessions": [
+        {
+          "id": "claude-app:12345678-1234-1234-1234-123456789abc",
+          "sessionId": "12345678-1234-1234-1234-123456789abc",
+          "pid": null,
+          "provider": "claude",
+          "providerLabel": "Claude App",
+          "surface": "app",
+          "model": "claude",
+          "gitBranch": "",
+          "isOpen": true,
+          "isSubagent": false,
+          "state": "waiting_input",
+          "stateLabel": "Lista",
+          "title": "Chat 12345678",
+          "projectName": "Claude Desktop",
+          "workspace": "https://claude.ai/chat/12345678-1234-1234-1234-123456789abc",
+          "updatedAt": 1798210799000,
+          "turns": 2,
+          "estimated": true,
+          "lastMessage": "Listo",
+          "currentAction": "",
+          "tokens": {
+            "estimated": true,
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 1,
+            "total": 1,
+            "effective": 5,
+            "turns": 2
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-reset",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "home/.claude.json",
+        "base64": "eyJjYWNoZWRVc2FnZVV0aWxpemF0aW9uIjp7InV0aWxpemF0aW9uIjp7InNldmVuX2RheSI6eyJyZXNldHNfYXQiOjE3OTgxMjQ0MDAwMDB9LCJmaXZlX2hvdXIiOnsicmVzZXRzX2F0IjoxNzk4MjEwNzk5MDAwfSwic2V2ZW5fZGF5X29wdXMiOnsidXRpbGl6YXRpb24iOjAsInJlc2V0c19hdCI6MTc5ODI5NzIwMDAwMH0sInNldmVuX2RheV9zb25uZXQiOnsidXRpbGl6YXRpb24iOjIwLCJyZXNldHNfYXQiOjE3OTgyMTA3OTk5OTl9LCJvbWVsZXR0ZV9wcm9tb3Rpb25hbCI6dHJ1ZX19fQ=="
+      },
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "W3sidCI6MTc5NzYwNjAwMDAwMCwidSI6eyJmaCI6MCwic2QiOjgwfX0seyJ0IjoxNzk3NjkyNDAwMDAwLCJ1Ijp7ImZoIjoxMCwic2QiOjJ9fSx7InQiOjE3OTgyMTA3OTAwMDAsInUiOnsiZmgiOjMwLCJzZCI6NzB9fSx7InQiOjE3OTgyMTA4MDAwMDAsInUiOnsiZmgiOjIsInNkIjozfX1d"
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": true,
+        "stale": false,
+        "fiveHourPct": 2,
+        "sevenDayPct": 3,
+        "lastKnownFiveHourPct": 2,
+        "lastKnownSevenDayPct": 3,
+        "updatedAt": 1798210800000,
+        "nextWeeklyResetAt": 1798729200000,
+        "nextFiveHourResetAt": 1798228800000,
+        "estimated": true,
+        "nextWeeklyResetEstimated": true,
+        "nextFiveHourResetEstimated": true,
+        "activePromo": "omelette_promotional",
+        "lastReset": {
+          "id": "reset:1798210800000",
+          "timestamp": 1798210800000,
+          "fromPct": 70,
+          "toPct": 3,
+          "savedPct": 67,
+          "estimated": true,
+          "isBonus": false,
+          "label": "🔄 Reseteo Semanal"
+        },
+        "lastBonusReset": null,
+        "resets": [
+          {
+            "id": "reset:1798210800000",
+            "timestamp": 1798210800000,
+            "fromPct": 70,
+            "toPct": 3,
+            "savedPct": 67,
+            "estimated": true,
+            "isBonus": false,
+            "label": "🔄 Reseteo Semanal"
+          }
+        ],
+        "history": [
+          {
+            "t": 1797606000000,
+            "fh": 0,
+            "sd": 80
+          },
+          {
+            "t": 1797692400000,
+            "fh": 10,
+            "sd": 2
+          },
+          {
+            "t": 1798210790000,
+            "fh": 30,
+            "sd": 70
+          },
+          {
+            "t": 1798210800000,
+            "fh": 2,
+            "sd": 3
+          }
+        ],
+        "modelWeeklyLimits": [
+          {
+            "model": "opus",
+            "usedPct": 0,
+            "resetsAt": 1798297200000
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "quota-stale",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "eyJhY2NvdW50IjpbeyJ0IjoxNzk4MjA4MDQwMDAwLCJ1Ijp7ImZoIjoxMDAsInNkIjo5OX19XX0="
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": true,
+        "stale": true,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "lastKnownFiveHourPct": 100,
+        "lastKnownSevenDayPct": 99,
+        "updatedAt": 1798208040000,
+        "nextWeeklyResetAt": null,
+        "nextFiveHourResetAt": null,
+        "estimated": false,
+        "nextWeeklyResetEstimated": false,
+        "nextFiveHourResetEstimated": false,
+        "activePromo": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [
+          {
+            "t": 1798208040000,
+            "fh": 100,
+            "sd": 99
+          }
+        ],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-cli",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "home/.claude/ai-pulse/claude-rate-limits.json",
+        "base64": "eyJsYXN0U2VlbkF0IjoxNzk4MjEwODAwMDAwLCJ1cGRhdGVkQXQiOjE3OTgyMTA3OTkwMDAsImZpdmVIb3VyIjp7InBjdCI6NDQsInJlc2V0c0F0IjoxNzk4MjEwNzk5OTk5fSwic2V2ZW5EYXkiOnsicGN0Ijo3MCwicmVzZXRzQXQiOjE3OTgyOTcyMDAwMDB9fQ=="
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": true,
+        "fiveHourPct": 0,
+        "sevenDayPct": 70,
+        "updatedAt": 1798210800000,
+        "nextWeeklyResetAt": 1798297200000,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "source": "claude-code-statusline",
+        "estimated": false,
+        "nextFiveHourResetEstimated": false,
+        "nextWeeklyResetEstimated": false,
+        "stale": false,
+        "lastKnownFiveHourPct": 0,
+        "lastKnownSevenDayPct": 70,
+        "nextFiveHourResetAt": null,
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-desktop-wins",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "W3sidCI6MTc5ODIxMDgwMDAwMCwidSI6eyJmaCI6MTIsInNkIjozNH19XQ=="
+      },
+      {
+        "path": "home/.claude/ai-pulse/claude-rate-limits.json",
+        "base64": "eyJsYXN0U2VlbkF0IjoxNzk4MjEwNzk5OTk5LCJmaXZlSG91ciI6eyJwY3QiOjk5LCJyZXNldHNBdCI6MTc5ODI5NzIwMDAwMH19"
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": true,
+        "stale": false,
+        "fiveHourPct": 12,
+        "sevenDayPct": 34,
+        "lastKnownFiveHourPct": 12,
+        "lastKnownSevenDayPct": 34,
+        "updatedAt": 1798210800000,
+        "nextWeeklyResetAt": null,
+        "nextFiveHourResetAt": 1798228800000,
+        "estimated": true,
+        "nextWeeklyResetEstimated": false,
+        "nextFiveHourResetEstimated": true,
+        "activePromo": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [
+          {
+            "t": 1798210800000,
+            "fh": 12,
+            "sd": 34
+          }
+        ],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "cli-session",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {
+      "session": {
+        "state": "waiting_approval",
+        "timestamp": 1798210800000,
+        "message": "Confirmá"
+      }
+    },
+    "files": [
+      {
+        "path": "home/.claude/projects/demo/session.jsonl",
+        "base64": "eyJ0eXBlIjoidXNlciIsInRpbWVzdGFtcCI6MTc5ODIxMDc5NTAwMCwiY3dkIjoiRTpcXGRlbW8iLCJtZXNzYWdlIjp7ImNvbnRlbnQiOiJob2xhICAgbXVuZG8ifX0KeyJ0eXBlIjoiYXNzaXN0YW50IiwidGltZXN0YW1wIjoxNzk4MjEwNzk2MDAwLCJyZXF1ZXN0SWQiOiJyIiwiZ2l0QnJhbmNoIjoicHJvdG8iLCJtZXNzYWdlIjp7Im1vZGVsIjoib3B1c1sxbV0iLCJ1c2FnZSI6eyJpbnB1dF90b2tlbnMiOjEwMCwiY2FjaGVfcmVhZF9pbnB1dF90b2tlbnMiOjE1LCJjYWNoZV9jcmVhdGlvbl9pbnB1dF90b2tlbnMiOjIwLCJvdXRwdXRfdG9rZW5zIjo3fSwiY29udGVudCI6W3sidHlwZSI6InRleHQiLCJ0ZXh0IjoiUmVzcHVlc3RhIn0seyJ0eXBlIjoidG9vbF91c2UiLCJuYW1lIjoiQmFzaCIsImlucHV0Ijp7ImNvbW1hbmQiOiJjYXJnbyB0ZXN0IiwicnVuX2luX2JhY2tncm91bmQiOnRydWV9fV0sInN0b3BfcmVhc29uIjoidG9vbF91c2UifX0KeyJ0eXBlIjoiYXNzaXN0YW50IiwidGltZXN0YW1wIjoxNzk4MjEwNzk3MDAwLCJyZXF1ZXN0SWQiOiJyIiwibWVzc2FnZSI6eyJtb2RlbCI6Im9wdXNbMW1dIiwidXNhZ2UiOnsiaW5wdXRfdG9rZW5zIjoxMDAsIm91dHB1dF90b2tlbnMiOjd9LCJjb250ZW50IjpbXX19CnsidHlwZSI6InVzZXIiLCJ0aW1lc3RhbXAiOjE3OTgyMTA3OTgwMDAsIm1lc3NhZ2UiOnsiY29udGVudCI6W3sidHlwZSI6InRvb2xfcmVzdWx0In1dfSwidG9vbFVzZVJlc3VsdCI6eyJpc0FzeW5jIjp0cnVlfX0K"
+      },
+      {
+        "path": "home/.claude/sessions/session.json",
+        "base64": "eyJzZXNzaW9uSWQiOiJzZXNzaW9uIiwicGlkIjo0MjQyNDIsImVudHJ5cG9pbnQiOiJzZGstY2xpIiwic3RhdHVzIjoiaWRsZSIsInVwZGF0ZWRBdCI6MTc5ODIxMDgwMDAwMH0="
+      }
+    ],
+    "expected": {
+      "sessions": [
+        {
+          "id": "claude:session",
+          "sessionId": "session",
+          "pid": 424242,
+          "provider": "claude",
+          "providerLabel": "Claude",
+          "surface": "sdk-cli",
+          "model": "opus[1m]",
+          "context": {
+            "used": 100,
+            "limit": 1000000,
+            "usedPct": 0
+          },
+          "gitBranch": "proto",
+          "isOpen": true,
+          "isSubagent": false,
+          "isHeadless": true,
+          "state": "waiting_approval",
+          "stateLabel": "Permiso",
+          "backgroundTasksCount": 1,
+          "title": "hola mundo",
+          "projectName": "demo",
+          "workspace": "E:\\demo",
+          "updatedAt": 1798210800000,
+          "turns": 1,
+          "lastMessage": "Confirmá",
+          "currentAction": "",
+          "tokens": {
+            "input": 100,
+            "cacheRead": 15,
+            "cacheWrite": 20,
+            "output": 7,
+            "total": 142,
+            "effective": 177,
+            "turns": 1
+          }
+        }
+      ],
+      "dailyTokens": {
+        "2026-12-25": {
+          "input": 100,
+          "cacheRead": 15,
+          "cacheWrite": 20,
+          "output": 7,
+          "total": 142,
+          "effective": 177,
+          "turns": 1
+        }
+      },
+      "modelTokens": {
+        "opus[1m]": {
+          "input": 100,
+          "cacheRead": 15,
+          "cacheWrite": 20,
+          "output": 7,
+          "total": 142,
+          "effective": 177
+        }
+      },
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "invalid-inputs",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "home/.claude.json",
+        "base64": "ew=="
+      },
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "ew=="
+      },
+      {
+        "path": "home/.claude/ai-pulse/claude-rate-limits.json",
+        "base64": "ew=="
+      },
+      {
+        "path": "home/.claude/projects/demo/broken.jsonl",
+        "base64": "ewo="
+      },
+      {
+        "path": "home/.claude/sessions/bad.json",
+        "base64": "ew=="
+      }
+    ],
+    "expected": {
+      "sessions": [
+        {
+          "id": "claude:broken",
+          "sessionId": "broken",
+          "pid": null,
+          "provider": "claude",
+          "providerLabel": "Claude",
+          "surface": "cli",
+          "model": "claude",
+          "context": null,
+          "gitBranch": "",
+          "isOpen": false,
+          "isSubagent": false,
+          "isHeadless": false,
+          "state": "closed",
+          "stateLabel": "Cerrada",
+          "backgroundTasksCount": 0,
+          "title": "Claude broken",
+          "projectName": "Proyecto Claude",
+          "workspace": "",
+          "updatedAt": 1798210800000,
+          "turns": 0,
+          "lastMessage": "",
+          "currentAction": "",
+          "tokens": {
+            "input": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 0,
+            "effective": 0,
+            "turns": 0
+          }
+        }
+      ],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-empty-history",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "W10="
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-no-percentages",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "W3sidCI6MTc5ODIxMDgwMDAwMCwidSI6eyJmaCI6IjEyIiwic2QiOm51bGx9fV0="
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": true,
+        "stale": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "lastKnownFiveHourPct": null,
+        "lastKnownSevenDayPct": null,
+        "updatedAt": 1798210800000,
+        "nextWeeklyResetAt": null,
+        "nextFiveHourResetAt": null,
+        "estimated": false,
+        "nextWeeklyResetEstimated": false,
+        "nextFiveHourResetEstimated": false,
+        "activePromo": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [
+          {
+            "t": 1798210800000,
+            "fh": null,
+            "sd": null
+          }
+        ],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-stale-cli",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "home/.claude/ai-pulse/claude-rate-limits.json",
+        "base64": "eyJsYXN0U2VlbkF0IjoxNzk4MjA4MDk5OTk5LCJmaXZlSG91ciI6eyJwY3QiOjk5LCJyZXNldHNBdCI6MTc5ODI5NzIwMDAwMH19"
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "updatedAt": null,
+        "nextWeeklyResetAt": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-fresh-boundary",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "W3sidCI6MTc5ODIwODEwMDAwMCwidSI6eyJmaCI6MjMsInNkIjo0Mn19XQ=="
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": true,
+        "stale": false,
+        "fiveHourPct": 23,
+        "sevenDayPct": 42,
+        "lastKnownFiveHourPct": 23,
+        "lastKnownSevenDayPct": 42,
+        "updatedAt": 1798208100000,
+        "nextWeeklyResetAt": null,
+        "nextFiveHourResetAt": 1798226100000,
+        "estimated": true,
+        "nextWeeklyResetEstimated": false,
+        "nextFiveHourResetEstimated": true,
+        "activePromo": null,
+        "lastReset": null,
+        "lastBonusReset": null,
+        "resets": [],
+        "history": [
+          {
+            "t": 1798208100000,
+            "fh": 23,
+            "sd": 42
+          }
+        ],
+        "modelWeeklyLimits": []
+      }
+    }
+  },
+  {
+    "name": "quota-bonus",
+    "now": 1798210800000,
+    "open": false,
+    "hooks": {},
+    "files": [
+      {
+        "path": "Claude/plan-usage-history.json",
+        "base64": "W3sidCI6MTc5ODEyNDQwMDAwMCwidSI6eyJmaCI6NCwic2QiOjkwfX0seyJ0IjoxNzk4MTI0NDAxMDAwLCJ1Ijp7ImZoIjowLCJzZCI6Mn19LHsidCI6MTc5ODIxMDc5OTAwMCwidSI6eyJmaCI6MTAsInNkIjo2MH19LHsidCI6MTc5ODIxMDgwMDAwMCwidSI6eyJmaCI6MTUsInNkIjozfX1d"
+      }
+    ],
+    "expected": {
+      "sessions": [],
+      "dailyTokens": {},
+      "modelTokens": {},
+      "planQuota": {
+        "available": true,
+        "stale": false,
+        "fiveHourPct": 15,
+        "sevenDayPct": 3,
+        "lastKnownFiveHourPct": 15,
+        "lastKnownSevenDayPct": 3,
+        "updatedAt": 1798210800000,
+        "nextWeeklyResetAt": 1798815600000,
+        "nextFiveHourResetAt": 1798228799000,
+        "estimated": true,
+        "nextWeeklyResetEstimated": true,
+        "nextFiveHourResetEstimated": true,
+        "activePromo": null,
+        "lastReset": {
+          "id": "reset:1798210800000",
+          "timestamp": 1798210800000,
+          "fromPct": 60,
+          "toPct": 3,
+          "savedPct": 57,
+          "estimated": true,
+          "isBonus": true,
+          "label": "🎁 Reseteo Gratis (Bonus)"
+        },
+        "lastBonusReset": {
+          "id": "reset:1798210800000",
+          "timestamp": 1798210800000,
+          "fromPct": 60,
+          "toPct": 3,
+          "savedPct": 57,
+          "estimated": true,
+          "isBonus": true,
+          "label": "🎁 Reseteo Gratis (Bonus)"
+        },
+        "resets": [
+          {
+            "id": "reset:1798210800000",
+            "timestamp": 1798210800000,
+            "fromPct": 60,
+            "toPct": 3,
+            "savedPct": 57,
+            "estimated": true,
+            "isBonus": true,
+            "label": "🎁 Reseteo Gratis (Bonus)"
+          },
+          {
+            "id": "reset:1798124401000",
+            "timestamp": 1798124401000,
+            "fromPct": 90,
+            "toPct": 2,
+            "savedPct": 88,
+            "estimated": true,
+            "isBonus": true,
+            "label": "🎁 Reseteo Gratis (Bonus)"
+          }
+        ],
+        "history": [
+          {
+            "t": 1798124400000,
+            "fh": 4,
+            "sd": 90
+          },
+          {
+            "t": 1798124401000,
+            "fh": 0,
+            "sd": 2
+          },
+          {
+            "t": 1798210799000,
+            "fh": 10,
+            "sd": 60
+          },
+          {
+            "t": 1798210800000,
+            "fh": 15,
+            "sd": 3
+          }
+        ],
+        "modelWeeklyLimits": []
+      }
+    }
+  }
+]

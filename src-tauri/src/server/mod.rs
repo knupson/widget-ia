@@ -75,7 +75,7 @@ impl Core {
         let lan_exposed = !loopback(config.value["bindHost"].as_str().unwrap_or("127.0.0.1"));
         Self {
             config,
-            claude: Box::new(ClaudeCollector),
+            claude: Box::new(ClaudeCollector::default()),
             agy: Box::new(AgyCollector),
             codex: Box::new(CodexCollector),
             remote: RemoteManager,

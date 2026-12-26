@@ -2,6 +2,7 @@ pub mod agy_collector;
 pub mod claude_collector;
 pub mod codex_collector;
 pub mod remote_manager;
+pub mod token_weights;
 use serde_json::Value;
 
 #[derive(Clone, Default)]

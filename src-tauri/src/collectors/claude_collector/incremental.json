@@ -1,0 +1,599 @@
+{
+  "now": 1798210800000,
+  "steps": [
+    {
+      "op": "write",
+      "text": "{\"type\":\"assistant\",\"timestamp",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "",
+        "context": null,
+        "inputTokens": 0,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0,
+        "effectiveTokens": 0,
+        "turns": 0,
+        "dailyTokens": {},
+        "modelTokens": {},
+        "lastUserText": "",
+        "lastAssistantText": "",
+        "lastToolUse": null,
+        "lastStopReason": null,
+        "lastEventType": "",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "\":1798210800000,\"requestId\":\"r\",\"message\":{\"model\":\"opus\",\"usage\":{\"input_tokens\":100,\"cache_read_input_tokens\":5,\"output_tokens\":7},\"content\":[{\"type\":\"text\",\"text\":\"Uno\"}]}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus",
+        "context": {
+          "used": 105,
+          "limit": 200000,
+          "usedPct": 0
+        },
+        "inputTokens": 100,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 5,
+        "outputTokens": 7,
+        "totalTokens": 112,
+        "effectiveTokens": 136,
+        "turns": 1,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 100,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 112,
+            "effective": 136,
+            "turns": 1
+          }
+        },
+        "modelTokens": {
+          "opus": {
+            "input": 100,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 112,
+            "effective": 136
+          }
+        },
+        "lastUserText": "",
+        "lastAssistantText": "Uno",
+        "lastToolUse": null,
+        "lastStopReason": null,
+        "lastEventType": "assistant",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"assistant\",\"timestamp\":1798210800000,\"requestId\":\"r\",\"message\":{\"model\":\"opus\",\"usage\":{\"input_tokens\":100,\"cache_read_input_tokens\":5,\"output_tokens\":7},\"content\":[{\"type\":\"text\",\"text\":\"Uno\"}]}}\n{\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus",
+        "context": {
+          "used": 105,
+          "limit": 200000,
+          "usedPct": 0
+        },
+        "inputTokens": 100,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 5,
+        "outputTokens": 7,
+        "totalTokens": 112,
+        "effectiveTokens": 136,
+        "turns": 1,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 100,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 112,
+            "effective": 136,
+            "turns": 1
+          }
+        },
+        "modelTokens": {
+          "opus": {
+            "input": 100,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 112,
+            "effective": 136
+          }
+        },
+        "lastUserText": "",
+        "lastAssistantText": "Uno",
+        "lastToolUse": null,
+        "lastStopReason": null,
+        "lastEventType": "assistant",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"assistant\",\"timestamp\":1798210800000,\"requestId\":\"s\",\"message\":{\"usage\":{\"input_tokens\":200001},\"content\":[],\"stop_reason\":\"end_turn\"}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus",
+        "context": {
+          "used": 200001,
+          "limit": 1000000,
+          "usedPct": 20
+        },
+        "inputTokens": 200101,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 5,
+        "outputTokens": 7,
+        "totalTokens": 200113,
+        "effectiveTokens": 200137,
+        "turns": 2,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 200101,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 200113,
+            "effective": 200137,
+            "turns": 2
+          }
+        },
+        "modelTokens": {
+          "opus": {
+            "input": 100,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 112,
+            "effective": 136
+          },
+          "claude": {
+            "input": 200001,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 200001,
+            "effective": 200001
+          }
+        },
+        "lastUserText": "",
+        "lastAssistantText": "Uno",
+        "lastToolUse": null,
+        "lastStopReason": "end_turn",
+        "lastEventType": "assistant",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":-1},\"content\":[]}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus",
+        "context": null,
+        "inputTokens": 200100,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 5,
+        "outputTokens": 7,
+        "totalTokens": 200112,
+        "effectiveTokens": 200136,
+        "turns": 3,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 200100,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 200112,
+            "effective": 200136,
+            "turns": 3
+          }
+        },
+        "modelTokens": {
+          "opus": {
+            "input": 100,
+            "cacheRead": 5,
+            "cacheWrite": 0,
+            "output": 7,
+            "total": 112,
+            "effective": 136
+          },
+          "claude": {
+            "input": 200000,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 200000,
+            "effective": 200000
+          }
+        },
+        "lastUserText": "",
+        "lastAssistantText": "Uno",
+        "lastToolUse": null,
+        "lastStopReason": "end_turn",
+        "lastEventType": "assistant",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "write",
+      "text": "{\"type\":\"user\",\"timestamp\":1798210800000,\"message\":{\"content\":\"Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "",
+        "context": null,
+        "inputTokens": 0,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0,
+        "effectiveTokens": 0,
+        "turns": 0,
+        "dailyTokens": {},
+        "modelTokens": {},
+        "lastUserText": "Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "lastAssistantText": "",
+        "lastToolUse": null,
+        "lastStopReason": null,
+        "lastEventType": "user",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"assistant\",\"message\":{\"model\":\"opus[1m]\",\"usage\":{\"input_tokens\":1,\"cache_creation_input_tokens\":null},\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\",\"input\":{\"description\":\"Revisá\"}}],\"stop_reason\":\"tool_use\"}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus[1m]",
+        "context": {
+          "used": 1,
+          "limit": 1000000,
+          "usedPct": 0
+        },
+        "inputTokens": 1,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 1,
+        "effectiveTokens": 1,
+        "turns": 1,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1,
+            "turns": 1
+          }
+        },
+        "modelTokens": {
+          "opus[1m]": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1
+          }
+        },
+        "lastUserText": "Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "lastAssistantText": "",
+        "lastToolUse": {
+          "name": "Agent",
+          "detail": "Revisá",
+          "isBackground": true
+        },
+        "lastStopReason": "tool_use",
+        "lastEventType": "assistant",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"background_task_id\":\"bg\"}]}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus[1m]",
+        "context": {
+          "used": 1,
+          "limit": 1000000,
+          "usedPct": 0
+        },
+        "inputTokens": 1,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 1,
+        "effectiveTokens": 1,
+        "turns": 1,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1,
+            "turns": 1
+          }
+        },
+        "modelTokens": {
+          "opus[1m]": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1
+          }
+        },
+        "lastUserText": "Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "lastAssistantText": "",
+        "lastToolUse": null,
+        "lastStopReason": "tool_use",
+        "lastEventType": "user",
+        "lastUserIsToolResult": true,
+        "activeBgCommand": "Revisá",
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"TaskStop\",\"input\":{}}],\"stop_reason\":\"tool_use\"}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus[1m]",
+        "context": null,
+        "inputTokens": 1,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 1,
+        "effectiveTokens": 1,
+        "turns": 1,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1,
+            "turns": 1
+          }
+        },
+        "modelTokens": {
+          "opus[1m]": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1
+          }
+        },
+        "lastUserText": "Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "lastAssistantText": "",
+        "lastToolUse": {
+          "name": "TaskStop",
+          "detail": "",
+          "isBackground": false
+        },
+        "lastStopReason": "tool_use",
+        "lastEventType": "assistant",
+        "lastUserIsToolResult": true,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"user\",\"message\":{\"content\":\"<command-name>/usage\"}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus[1m]",
+        "context": null,
+        "inputTokens": 1,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 1,
+        "effectiveTokens": 1,
+        "turns": 1,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1,
+            "turns": 1
+          }
+        },
+        "modelTokens": {
+          "opus[1m]": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1
+          }
+        },
+        "lastUserText": "Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "lastAssistantText": "",
+        "lastToolUse": null,
+        "lastStopReason": "tool_use",
+        "lastEventType": "user",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"user\",\"message\":{\"content\":\"[Request interrupted by user]\"}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus[1m]",
+        "context": null,
+        "inputTokens": 1,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 1,
+        "effectiveTokens": 1,
+        "turns": 1,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1,
+            "turns": 1
+          }
+        },
+        "modelTokens": {
+          "opus[1m]": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1
+          }
+        },
+        "lastUserText": "Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "lastAssistantText": "",
+        "lastToolUse": null,
+        "lastStopReason": "tool_use",
+        "lastEventType": "user",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    },
+    {
+      "op": "append",
+      "text": "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":\"42\"},\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\"}]}}\n",
+      "expected": {
+        "sessionId": "incremental",
+        "cwd": "",
+        "gitBranch": "",
+        "customTitle": "",
+        "lastModel": "opus[1m]",
+        "context": null,
+        "inputTokens": 43,
+        "cacheWriteTokens": 0,
+        "cacheReadTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 43,
+        "effectiveTokens": 43,
+        "turns": 2,
+        "dailyTokens": {
+          "2026-12-25": {
+            "input": 43,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 43,
+            "effective": 43,
+            "turns": 2
+          }
+        },
+        "modelTokens": {
+          "opus[1m]": {
+            "input": 1,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 1,
+            "effective": 1
+          },
+          "claude": {
+            "input": 42,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "output": 0,
+            "total": 42,
+            "effective": 42
+          }
+        },
+        "lastUserText": "Reemplazado xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "lastAssistantText": "",
+        "lastToolUse": {
+          "name": "Bash",
+          "detail": "",
+          "isBackground": false
+        },
+        "lastStopReason": "tool_use",
+        "lastEventType": "assistant",
+        "lastUserIsToolResult": false,
+        "activeBgCommand": null,
+        "lastTimestampMs": 1798210800000
+      }
+    }
+  ]
+}
