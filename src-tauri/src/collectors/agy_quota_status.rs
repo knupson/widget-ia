@@ -218,29 +218,49 @@ pub fn parse_official_quota_payload(payload: &Value, cred: &Value, fetched_at: i
     json!({"available":!weekly.is_null() || !five.is_null() || !other.is_empty(),"fetchedAt":fetched_at,"email":s(&cred["id_token_email"]),"projectId":s(&cred["project_id"]),"region":if truthy(&cred["region"]) {s(&cred["region"])} else {"global"},"userTier":s(&cred["user_tier"]),"weekly":weekly,"fiveHour":five,"other":other})
 }
 
+/// `log/cli-*.log` ordenados por nombre. AGY deja un log por proceso y la carpeta llega
+/// a miles de archivos: listarla en cada refresco era de lo más caro del widget en reposo.
+/// Se vuelve a listar si cambia la fecha de la carpeta (alta, baja o renombre) o cada 60 s.
+#[derive(Default)]
+pub(super) struct CliLogList {
+    key: Option<std::time::SystemTime>,
+    checked: i64,
+    paths: Vec<PathBuf>,
+}
+impl CliLogList {
+    pub(super) fn get(&mut self, dir: &Path, now: i64) -> &[PathBuf] {
+        let key = fs::metadata(dir).and_then(|m| m.modified()).ok();
+        if key.is_none()
+            || key != self.key
+            || now - self.checked >= 60_000
+            || now < self.checked
+        {
+            let mut paths: Vec<_> = fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .filter(|e| re(r"^cli-.*\.log$").is_match(&e.file_name().to_string_lossy()))
+                .map(|e| e.path())
+                .collect();
+            paths.sort();
+            self.paths = paths;
+            self.key = key;
+            self.checked = now;
+        }
+        &self.paths
+    }
+}
+
 #[derive(Default)]
 pub struct AgyQuotaStatusReader {
     cache: HashMap<PathBuf, (u64, f64, Value)>,
+    logs: CliLogList,
 }
 impl AgyQuotaStatusReader {
     pub fn read(&mut self, base: &Path, now: i64, extra_success_at: i64, official: Value) -> Value {
         let mut files = vec![base.join("cli.log")];
-        let mut logs: Vec<_> = fs::read_dir(base.join("log"))
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .filter(|e| re(r"^cli-.*\.log$").is_match(&e.file_name().to_string_lossy()))
-            .map(|e| e.path())
-            .collect();
-        logs.sort();
-        files.extend(
-            logs.into_iter()
-                .rev()
-                .take(12)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev(),
-        );
+        let logs = self.logs.get(&base.join("log"), now);
+        files.extend_from_slice(&logs[logs.len().saturating_sub(12)..]);
         let mut latest = Value::Null;
         let mut last = extra_success_at;
         let mut successes = vec![];

@@ -421,6 +421,9 @@ pub struct AgyState {
     history_key: Option<(f64, u64)>,
     history: HashMap<String, Value>,
     headless: HashMap<PathBuf, ((f64, u64), Vec<String>)>,
+    headless_old: HashSet<PathBuf>,
+    headless_scanned: i64,
+    cli_logs: super::agy_quota_status::CliLogList,
     locked: HashMap<String, (f64, u64)>,
     unlocked: HashMap<String, (f64, i64)>,
     brain_mt: f64,
@@ -605,16 +608,22 @@ impl AgyState {
     fn headless(&mut self, base: &Path, now: i64) -> HashSet<String> {
         let mut seen = HashSet::new();
         let mut ids = HashSet::new();
-        for path in files(&base.join("log")) {
-            if !re(r"^cli-.*\.log$")
-                .is_match(&path.file_name().unwrap_or_default().to_string_lossy())
-            {
+        // Los logs de más de 2 días casi nunca vuelven a escribirse: se dejan de mirar y se
+        // revisan todos cada 5 min, en vez de abrir cada uno (son miles) en cada refresco.
+        if now - self.headless_scanned >= 300_000 || now < self.headless_scanned {
+            self.headless_scanned = now;
+            self.headless_old.clear();
+        }
+        let paths = self.cli_logs.get(&base.join("log"), now).to_vec();
+        for path in paths {
+            if self.headless_old.contains(&path) {
                 continue;
             }
             let Some(sig) = signature(&path) else {
                 continue;
             };
             if now as f64 - sig.0 > (2 * DAY) as f64 {
+                self.headless_old.insert(path);
                 continue;
             }
             seen.insert(path.clone());
@@ -676,6 +685,14 @@ impl AgyState {
             let Some(id) = name.strip_suffix(".lock") else {
                 continue;
             };
+            // Cientos de .lock de conversaciones viejas quedan sueltos: si estaba libre y no se
+            // toca hace más de un día, se vuelve a abrir cada 30 s y no en cada refresco.
+            if self.unlocked.get(&name).is_some_and(|(t, checked)| {
+                now as f64 - t > DAY as f64 && now - checked < 30_000 && now >= *checked
+            }) {
+                self.locked.remove(&name);
+                continue;
+            }
             let Some((mt, _)) = signature(&path) else {
                 continue;
             };

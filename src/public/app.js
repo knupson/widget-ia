@@ -433,7 +433,15 @@
       pairRefreshBusy = false;
     }
   }
-  setInterval(refreshPairRequests, 2000);
+  // 2 s sólo mientras hay una solicitud en pantalla; sin ninguna, 6 s alcanzan (la PC ya avisa
+  // con una notificación) y el widget en reposo no consulta al servidor cada 2 s.
+  (function schedulePairRefresh() {
+    const pending = document.getElementById('pair-requests')?.childElementCount > 0;
+    setTimeout(async () => {
+      if (!document.hidden) await refreshPairRequests();
+      schedulePairRefresh();
+    }, pending ? 2000 : 6000);
+  })();
 
   async function apiPost(endpoint, body = {}) {
     try {

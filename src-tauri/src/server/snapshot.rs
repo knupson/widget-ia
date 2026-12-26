@@ -226,7 +226,13 @@ pub fn signature(s: &Value) -> String {
             v
         })
         .collect::<Vec<_>>();
-    json!({"summary":s["summary"],"running":s["running"],"sessions":sessions,"planFh":s["planQuota"]["fiveHourPct"],"planSd":s["planQuota"]["sevenDayPct"],"planResetId":s["planQuota"]["lastReset"]["id"],"agyFh":s["agyQuota"]["fiveHourPct"],"agySd":s["agyQuota"]["sevenDayPct"],"agyBurn":s["agyQuota"]["burnRatePerHour"],"agyStatus":s["agyQuota"]["providerStatus"],"codexQuota":s["codexQuota"],"hooksStatus":s["hooksStatus"],"ntfyConnected":s["remoteSetup"]["ntfyConnected"],"tunnelStatus":s["mobileAccess"]["tunnel"],"config":s["config"],"recentAlertsLen":s["recentAlerts"].as_array().unwrap().len(),"lastAlertId":s["recentAlerts"][0]["id"]}).to_string()
+    // `running.updatedAt` cambia en cada conteo de procesos (10 s) y la UI no lo muestra:
+    // si entrara en la firma, el widget se redibujaría entero cada 10 s sin cambios visibles.
+    let mut running = s["running"].clone();
+    if let Some(r) = running.as_object_mut() {
+        r.remove("updatedAt");
+    }
+    json!({"summary":s["summary"],"running":running,"sessions":sessions,"planFh":s["planQuota"]["fiveHourPct"],"planSd":s["planQuota"]["sevenDayPct"],"planResetId":s["planQuota"]["lastReset"]["id"],"agyFh":s["agyQuota"]["fiveHourPct"],"agySd":s["agyQuota"]["sevenDayPct"],"agyBurn":s["agyQuota"]["burnRatePerHour"],"agyStatus":s["agyQuota"]["providerStatus"],"codexQuota":s["codexQuota"],"hooksStatus":s["hooksStatus"],"ntfyConnected":s["remoteSetup"]["ntfyConnected"],"tunnelStatus":s["mobileAccess"]["tunnel"],"config":s["config"],"recentAlertsLen":s["recentAlerts"].as_array().unwrap().len(),"lastAlertId":s["recentAlerts"][0]["id"]}).to_string()
 }
 
 impl Core {
