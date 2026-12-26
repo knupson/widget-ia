@@ -339,6 +339,7 @@
   }
 
   let pairRefreshBusy = false;
+  const seenPairIds = new Set();
   async function refreshPairRequests() {
     if (pairRefreshBusy || isAndroidApp || !['127.0.0.1', 'localhost'].includes(location.hostname)) return;
     pairRefreshBusy = true;
@@ -347,7 +348,14 @@
       const container = document.getElementById('pair-requests');
       if (!container) return;
       container.replaceChildren();
-      for (const request of data.pairRequests || []) {
+      const pending = data.pairRequests || [];
+      // Un pedido nuevo abre el panel: en modo píldora la tarjeta no se ve.
+      const fresh = pending.some((r) => !seenPairIds.has(r.id));
+      pending.forEach((r) => seenPairIds.add(r.id));
+      if (fresh && document.body.classList.contains('mode-pill')) {
+        requestWindowMode('expanded');
+      }
+      for (const request of pending) {
         const card = document.createElement('div');
         card.className = 'pair-request';
         const label = document.createElement('span');
