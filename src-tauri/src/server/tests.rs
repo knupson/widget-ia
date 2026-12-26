@@ -11,6 +11,7 @@ fn fixture() -> (tempfile::TempDir, AppState) {
     .unwrap();
     cfg.update_config(&json!({"remoteAuthToken":"test-token","ntfyTopic":"test-topic","sshHosts":[{"target":"server","keyPath":"C:/secret/key"}]}));
     let mut c = Core::new(cfg, false);
+    c.codex = Box::new(CodexCollector::at(dir.path().join("codex")));
     c.claude = Box::new(ClaudeCollector::at(
         dir.path().join("home"),
         dir.path().join("desktop"),
@@ -680,6 +681,7 @@ async fn ephemeral_listener_and_busy_port_without_handover() {
     let cfg = s.read().await.config.clone();
     let isolated_core = |cfg| {
         let mut core = Core::new(cfg, false);
+        core.codex = Box::new(CodexCollector::at(dir.path().join("codex")));
         core.claude = Box::new(ClaudeCollector::at(
             dir.path().join("home"),
             dir.path().join("desktop"),
@@ -697,4 +699,37 @@ async fn ephemeral_listener_and_busy_port_without_handover() {
     assert!(second.already_running);
     running.state.write().await.stop();
     running.wait().await;
+}
+#[tokio::test]
+async fn collector_codex_real_llega_a_estado_analitica_y_compacto() {
+    let (dir, s) = fixture();
+    let at = now();
+    let seconds = (at + 3_600_000) as f64 / 1000.;
+    let timestamp = chrono::DateTime::from_timestamp_millis(at)
+        .unwrap()
+        .to_rfc3339();
+    let events = [
+        json!({"type":"session_meta","timestamp":timestamp,"payload":{"id":"codex-integrado","cwd":"E:/demo","source":"cli"}}),
+        json!({"type":"turn_context","timestamp":timestamp,"payload":{"model":"gpt-5-codex"}}),
+        json!({"type":"event_msg","timestamp":timestamp,"payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1200,"cached_input_tokens":800,"output_tokens":300,"total_tokens":1500}},"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":seconds}}}}),
+        json!({"type":"event_msg","timestamp":timestamp,"payload":{"type":"task_started"}}),
+    ];
+    let path = dir.path().join("codex/sessions/rollout.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        events.iter().map(|e| format!("{e}\n")).collect::<String>(),
+    )
+    .unwrap();
+    let state = value(request(&s, "GET", "/api/state", false, &[], "").await).await;
+    assert_eq!(state["sessions"].as_array().unwrap().len(), 1);
+    assert_eq!(state["sessions"][0]["id"], "codex:codex-integrado");
+    assert_eq!(state["sessions"][0]["state"], "running");
+    assert_eq!(state["codexQuota"]["fiveHourPct"], 25.);
+    assert_eq!(state["codexQuota"]["source"], "local-session");
+    assert_eq!(state["analytics"]["weekly"]["codex"]["total"], 1500.);
+    let compact = value(request(&s, "GET", "/api/widget/compact", false, &[], "").await).await;
+    assert_eq!(compact["quotas"]["codex5hPct"], 25.);
+    assert_eq!(compact["quotas"]["codexStale"], false);
+    s.write().await.stop();
 }

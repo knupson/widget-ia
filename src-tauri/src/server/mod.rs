@@ -77,7 +77,7 @@ impl Core {
             config,
             claude: Box::new(ClaudeCollector::default()),
             agy: Box::new(AgyCollector),
-            codex: Box::new(CodexCollector),
+            codex: Box::new(CodexCollector::default()),
             remote: RemoteManager,
             tunnel: TunnelManager,
             hooks: HooksManager,
@@ -111,6 +111,7 @@ impl Core {
         }
     }
     pub fn stop(&mut self) {
+        self.codex.stop();
         self.processes.stop();
         self.remote.stop();
         self.tunnel.stop(&self.config.value);

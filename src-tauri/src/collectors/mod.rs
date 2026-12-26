@@ -1,6 +1,7 @@
 pub mod agy_collector;
 pub mod claude_collector;
 pub mod codex_collector;
+pub mod codex_rate_limits;
 pub mod remote_manager;
 pub mod token_weights;
 use serde_json::Value;
@@ -14,4 +15,5 @@ pub struct CollectedData {
 }
 pub trait Collector: Send + Sync {
     fn collect(&self, config: &Value, hook_overrides: &Value, now: i64) -> CollectedData;
+    fn stop(&self) {}
 }

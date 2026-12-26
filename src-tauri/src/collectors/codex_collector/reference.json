@@ -1,0 +1,985 @@
+{
+  "cases": [
+    {
+      "name": "missing",
+      "snapshot": null,
+      "live": null,
+      "now": 1761836520000,
+      "expected": {
+        "available": false,
+        "source": "local-session",
+        "limitId": "codex",
+        "planType": null,
+        "updatedAt": null,
+        "stale": true,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": null,
+        "windows": []
+      }
+    },
+    {
+      "name": "aliases",
+      "snapshot": {
+        "timestamp": 1761836520000,
+        "limits": {
+          "limit_id": "codex",
+          "plan_type": "plus",
+          "primary": {
+            "used_percent": 42.5,
+            "window_minutes": 300,
+            "resets_at": 1761836580
+          },
+          "secondary": {
+            "usedPercent": 18.2,
+            "windowDurationMins": 10080,
+            "resetsAt": 1761840120
+          }
+        }
+      },
+      "live": null,
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "local-session",
+        "limitId": "codex",
+        "planType": "plus",
+        "updatedAt": 1761836520000,
+        "stale": false,
+        "fiveHourPct": 42.5,
+        "sevenDayPct": 18.2,
+        "nextFiveHourResetAt": 1761836580000,
+        "nextWeeklyResetAt": 1761840120000,
+        "windows": [
+          {
+            "usedPct": 42.5,
+            "windowMinutes": 300,
+            "resetsAt": 1761836580000,
+            "expired": false
+          },
+          {
+            "usedPct": 18.2,
+            "windowMinutes": 10080,
+            "resetsAt": 1761840120000,
+            "expired": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "expired-clamped",
+      "snapshot": {
+        "timestamp": 1761835619999,
+        "limits": {
+          "primary": {
+            "usedPercent": 120,
+            "windowDurationMins": 300,
+            "resetsAt": 1761836520
+          },
+          "secondary": {
+            "usedPercent": -1,
+            "windowDurationMins": 10080,
+            "resetsAt": 1761836521
+          }
+        }
+      },
+      "live": null,
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "local-session",
+        "limitId": "codex",
+        "planType": null,
+        "updatedAt": 1761835619999,
+        "stale": true,
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": 1761836521000,
+        "windows": [
+          {
+            "usedPct": 100,
+            "windowMinutes": 300,
+            "resetsAt": 1761836520000,
+            "expired": true
+          },
+          {
+            "usedPct": 0,
+            "windowMinutes": 10080,
+            "resetsAt": 1761836521000,
+            "expired": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "swapped",
+      "snapshot": {
+        "timestamp": 1761836520000,
+        "limits": {
+          "primary": {
+            "usedPercent": 30,
+            "windowDurationMins": 10080
+          },
+          "secondary": {
+            "usedPercent": 40,
+            "windowDurationMins": 300
+          }
+        }
+      },
+      "live": null,
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "local-session",
+        "limitId": "codex",
+        "planType": null,
+        "updatedAt": 1761836520000,
+        "stale": false,
+        "fiveHourPct": 40,
+        "sevenDayPct": 30,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": null,
+        "windows": [
+          {
+            "usedPct": 30,
+            "windowMinutes": 10080,
+            "resetsAt": null,
+            "expired": false
+          },
+          {
+            "usedPct": 40,
+            "windowMinutes": 300,
+            "resetsAt": null,
+            "expired": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "zero-fallbacks",
+      "snapshot": {
+        "timestamp": 1761836520000,
+        "limits": {
+          "primary": {
+            "used_percent": 1
+          },
+          "secondary": {
+            "used_percent": 2
+          }
+        }
+      },
+      "live": null,
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "local-session",
+        "limitId": "codex",
+        "planType": null,
+        "updatedAt": 1761836520000,
+        "stale": false,
+        "fiveHourPct": 1,
+        "sevenDayPct": 2,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": null,
+        "windows": [
+          {
+            "usedPct": 1,
+            "windowMinutes": 0,
+            "resetsAt": null,
+            "expired": false
+          },
+          {
+            "usedPct": 2,
+            "windowMinutes": 0,
+            "resetsAt": null,
+            "expired": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-coercion",
+      "snapshot": {
+        "timestamp": 1761836520000,
+        "limits": {
+          "primary": {
+            "used_percent": "45",
+            "window_minutes": 300
+          },
+          "secondary": {
+            "used_percent": 0,
+            "resets_at": "1",
+            "window_minutes": "10080"
+          }
+        }
+      },
+      "live": null,
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "local-session",
+        "limitId": "codex",
+        "planType": null,
+        "updatedAt": 1761836520000,
+        "stale": false,
+        "fiveHourPct": null,
+        "sevenDayPct": 0,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": null,
+        "windows": [
+          {
+            "usedPct": 0,
+            "windowMinutes": 10080,
+            "resetsAt": null,
+            "expired": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "aliases-nullish",
+      "snapshot": {
+        "timestamp": 1761836520000,
+        "limits": {
+          "limitId": "",
+          "limit_id": "alt",
+          "planType": "",
+          "plan_type": "",
+          "primary": {
+            "usedPercent": null,
+            "used_percent": 5,
+            "windowDurationMins": 0,
+            "window_minutes": 300,
+            "resetsAt": 0,
+            "resets_at": 1761836580
+          }
+        }
+      },
+      "live": null,
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "local-session",
+        "limitId": "alt",
+        "planType": null,
+        "updatedAt": 1761836520000,
+        "stale": false,
+        "fiveHourPct": null,
+        "sevenDayPct": null,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": null,
+        "windows": [
+          {
+            "usedPct": 5,
+            "windowMinutes": 0,
+            "resetsAt": 0,
+            "expired": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "live-fresh",
+      "snapshot": {
+        "timestamp": 1761836520000,
+        "limits": {
+          "primary": {
+            "used_percent": 50
+          }
+        }
+      },
+      "live": {
+        "fetchedAt": 1761836340001,
+        "limits": {
+          "primary": {
+            "usedPercent": 0,
+            "windowDurationMins": 300
+          }
+        }
+      },
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "codex-app-server",
+        "limitId": "codex",
+        "planType": null,
+        "updatedAt": 1761836340001,
+        "stale": false,
+        "fiveHourPct": 0,
+        "sevenDayPct": null,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": null,
+        "windows": [
+          {
+            "usedPct": 0,
+            "windowMinutes": 300,
+            "resetsAt": null,
+            "expired": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "live-stale",
+      "snapshot": {
+        "timestamp": 1761836520000,
+        "limits": {
+          "primary": {
+            "used_percent": 50
+          }
+        }
+      },
+      "live": {
+        "fetchedAt": 1761836340000,
+        "limits": {
+          "primary": {
+            "usedPercent": 0,
+            "windowDurationMins": 300
+          }
+        }
+      },
+      "now": 1761836520000,
+      "expected": {
+        "available": true,
+        "source": "local-session",
+        "limitId": "codex",
+        "planType": null,
+        "updatedAt": 1761836520000,
+        "stale": false,
+        "fiveHourPct": 50,
+        "sevenDayPct": null,
+        "nextFiveHourResetAt": null,
+        "nextWeeklyResetAt": null,
+        "windows": [
+          {
+            "usedPct": 50,
+            "windowMinutes": 0,
+            "resetsAt": null,
+            "expired": false
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "line": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"fixture\",\"cwd\":\"E:\\\\repo\",\"source\":\"cli\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "",
+        "quota": null,
+        "previous": {},
+        "daily": {},
+        "total": {
+          "input": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "state": "closed",
+        "lastMessage": "",
+        "updatedAt": 0
+      }
+    },
+    {
+      "line": "{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5-codex\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "gpt-5-codex",
+        "quota": null,
+        "previous": {},
+        "daily": {},
+        "total": {
+          "input": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "state": "closed",
+        "lastMessage": "",
+        "updatedAt": 0
+      }
+    },
+    {
+      "line": "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "gpt-5-codex",
+        "quota": null,
+        "previous": {},
+        "daily": {},
+        "total": {
+          "input": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "output": 0,
+          "total": 0,
+          "effective": 0,
+          "turns": 0
+        },
+        "state": "running",
+        "lastMessage": "",
+        "updatedAt": 1761836520000
+      }
+    },
+    {
+      "line": "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":1200,\"cached_input_tokens\":800,\"output_tokens\":300,\"total_tokens\":1500}},\"rate_limits\":{\"primary\":{\"used_percent\":25}}},\"timestamp\":\"2025-10-30T15:02:01.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "gpt-5-codex",
+        "quota": {
+          "limits": {
+            "primary": {
+              "used_percent": 25
+            }
+          },
+          "timestamp": 1761836521000
+        },
+        "previous": {
+          "input": 1200,
+          "cache": 800,
+          "output": 300,
+          "total": 1500
+        },
+        "daily": {
+          "2025-10-30": {
+            "input": 400,
+            "cacheRead": 800,
+            "cacheWrite": 0,
+            "output": 300,
+            "total": 1500,
+            "effective": 1980,
+            "turns": 1
+          }
+        },
+        "total": {
+          "input": 400,
+          "cacheRead": 800,
+          "cacheWrite": 0,
+          "output": 300,
+          "total": 1500,
+          "effective": 1980,
+          "turns": 1
+        },
+        "state": "running",
+        "lastMessage": "",
+        "updatedAt": 1761836521000
+      }
+    },
+    {
+      "line": "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":1200,\"cached_input_tokens\":800,\"output_tokens\":300,\"total_tokens\":1500}},\"rate_limits\":{\"primary\":{\"used_percent\":26}}},\"timestamp\":\"2025-10-30T15:02:02.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "gpt-5-codex",
+        "quota": {
+          "limits": {
+            "primary": {
+              "used_percent": 26
+            }
+          },
+          "timestamp": 1761836522000
+        },
+        "previous": {
+          "input": 1200,
+          "cache": 800,
+          "output": 300,
+          "total": 1500
+        },
+        "daily": {
+          "2025-10-30": {
+            "input": 400,
+            "cacheRead": 800,
+            "cacheWrite": 0,
+            "output": 300,
+            "total": 1500,
+            "effective": 1980,
+            "turns": 1
+          }
+        },
+        "total": {
+          "input": 400,
+          "cacheRead": 800,
+          "cacheWrite": 0,
+          "output": 300,
+          "total": 1500,
+          "effective": 1980,
+          "turns": 1
+        },
+        "state": "running",
+        "lastMessage": "",
+        "updatedAt": 1761836521000
+      }
+    },
+    {
+      "line": "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":\"1600\",\"cached_input_tokens\":1000,\"output_tokens\":400,\"total_tokens\":2000}},\"rate_limits\":{\"limit_id\":\"other\",\"primary\":{\"used_percent\":99}}},\"timestamp\":\"2025-10-30T15:02:03.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "gpt-5-codex",
+        "quota": {
+          "limits": {
+            "primary": {
+              "used_percent": 26
+            }
+          },
+          "timestamp": 1761836522000
+        },
+        "previous": {
+          "input": 1600,
+          "cache": 1000,
+          "output": 400,
+          "total": 2000
+        },
+        "daily": {
+          "2025-10-30": {
+            "input": 600,
+            "cacheRead": 1000,
+            "cacheWrite": 0,
+            "output": 400,
+            "total": 2000,
+            "effective": 2700,
+            "turns": 2
+          }
+        },
+        "total": {
+          "input": 600,
+          "cacheRead": 1000,
+          "cacheWrite": 0,
+          "output": 400,
+          "total": 2000,
+          "effective": 2700,
+          "turns": 2
+        },
+        "state": "running",
+        "lastMessage": "",
+        "updatedAt": 1761836523000
+      }
+    },
+    {
+      "line": "{\"type\":\"event_msg\",\"payload\":{\"type\":\"turn_complete\",\"last_agent_message\":\"Listo · á\"},\"timestamp\":\"2025-10-30T15:02:04.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "gpt-5-codex",
+        "quota": {
+          "limits": {
+            "primary": {
+              "used_percent": 26
+            }
+          },
+          "timestamp": 1761836522000
+        },
+        "previous": {
+          "input": 1600,
+          "cache": 1000,
+          "output": 400,
+          "total": 2000
+        },
+        "daily": {
+          "2025-10-30": {
+            "input": 600,
+            "cacheRead": 1000,
+            "cacheWrite": 0,
+            "output": 400,
+            "total": 2000,
+            "effective": 2700,
+            "turns": 2
+          }
+        },
+        "total": {
+          "input": 600,
+          "cacheRead": 1000,
+          "cacheWrite": 0,
+          "output": 400,
+          "total": 2000,
+          "effective": 2700,
+          "turns": 2
+        },
+        "state": "waiting_input",
+        "lastMessage": "Listo · á",
+        "updatedAt": 1761836524000
+      }
+    },
+    {
+      "line": "{\"type\":\"event_msg\",\"payload\":{\"type\":\"shutdown_complete\"},\"timestamp\":\"2025-10-30T15:02:05.000Z\"}",
+      "expected": {
+        "meta": {
+          "id": "fixture",
+          "cwd": "E:\\repo",
+          "source": "cli"
+        },
+        "model": "gpt-5-codex",
+        "quota": {
+          "limits": {
+            "primary": {
+              "used_percent": 26
+            }
+          },
+          "timestamp": 1761836522000
+        },
+        "previous": {
+          "input": 1600,
+          "cache": 1000,
+          "output": 400,
+          "total": 2000
+        },
+        "daily": {
+          "2025-10-30": {
+            "input": 600,
+            "cacheRead": 1000,
+            "cacheWrite": 0,
+            "output": 400,
+            "total": 2000,
+            "effective": 2700,
+            "turns": 2
+          }
+        },
+        "total": {
+          "input": 600,
+          "cacheRead": 1000,
+          "cacheWrite": 0,
+          "output": 400,
+          "total": 2000,
+          "effective": 2700,
+          "turns": 2
+        },
+        "state": "closed",
+        "lastMessage": "Listo · á",
+        "updatedAt": 1761836525000
+      }
+    }
+  ],
+  "collections": [
+    {
+      "now": 1761836520000,
+      "files": [
+        {
+          "name": "a.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"C:\\\\\",\"source\":\"cli\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":100,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":110}},\"rate_limits\":{\"primary\":{\"used_percent\":25,\"resets_at\":1761840120}}},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "b.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"resume\",\"cwd\":\"E:/proyectos/demo/\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5-codex\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":200,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":210}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"last_agent_message\":\"Terminado\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "c.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"resume\",\"cwd\":\"E:\\\\proyectos\\\\otro\"},\"timestamp\":\"2025-10-30T15:02:00.001Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":300,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":310}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.001Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\"},\"timestamp\":\"2025-10-30T15:02:00.001Z\"}\n"
+        },
+        {
+          "name": "d.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"old\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":400,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":410}},\"rate_limits\":null},\"timestamp\":\"2025-10-29T15:01:59.999Z\"}\n"
+        },
+        {
+          "name": "e.jsonl",
+          "mtime": 1761231719999,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"skip\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":500,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":510}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "f.jsonl",
+          "mtime": 1761836520000,
+          "content": "invalid\n{\"type\":\"session_meta\",\"payload\":{\"id\":\"meta-only\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "g.txt",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"skip-ext\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":600,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":610}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        }
+      ],
+      "live": null,
+      "expected": {
+        "sessions": [
+          {
+            "id": "codex:a",
+            "sessionId": "a",
+            "provider": "codex",
+            "providerLabel": "Codex",
+            "surface": "cli",
+            "workspace": "C:\\",
+            "projectName": "",
+            "title": "Sesión Codex",
+            "model": "",
+            "isOpen": true,
+            "state": "running",
+            "stateLabel": "Activa",
+            "updatedAt": 1761836520000,
+            "turns": 1,
+            "tokens": {
+              "input": 80,
+              "cacheRead": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "total": 110,
+              "effective": 132,
+              "turns": 1
+            },
+            "lastMessage": "",
+            "currentAction": "Trabajando (actividad reciente)"
+          },
+          {
+            "id": "codex:resume",
+            "sessionId": "resume",
+            "provider": "codex",
+            "providerLabel": "Codex",
+            "surface": "app",
+            "workspace": "E:\\proyectos\\otro",
+            "projectName": "otro",
+            "title": "Sesión Codex",
+            "model": "",
+            "isOpen": true,
+            "state": "running",
+            "stateLabel": "Activa",
+            "updatedAt": 1761836520001,
+            "turns": 1,
+            "tokens": {
+              "input": 280,
+              "cacheRead": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "total": 310,
+              "effective": 332,
+              "turns": 1
+            },
+            "lastMessage": "",
+            "currentAction": "Trabajando (actividad reciente)"
+          }
+        ],
+        "dailyTokens": {
+          "2025-10-30": {
+            "input": 540,
+            "cacheRead": 60,
+            "cacheWrite": 0,
+            "output": 30,
+            "total": 630,
+            "effective": 696,
+            "turns": 3
+          },
+          "2025-10-29": {
+            "input": 380,
+            "cacheRead": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "total": 410,
+            "effective": 432,
+            "turns": 1
+          }
+        },
+        "codexQuota": {
+          "available": true,
+          "source": "local-session",
+          "limitId": "codex",
+          "planType": null,
+          "updatedAt": 1761836520000,
+          "stale": false,
+          "fiveHourPct": 25,
+          "sevenDayPct": null,
+          "nextFiveHourResetAt": 1761840120000,
+          "nextWeeklyResetAt": null,
+          "windows": [
+            {
+              "usedPct": 25,
+              "windowMinutes": 0,
+              "resetsAt": 1761840120000,
+              "expired": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "now": 1761836520000,
+      "files": [
+        {
+          "name": "a.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"C:\\\\\",\"source\":\"cli\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":100,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":110}},\"rate_limits\":{\"primary\":{\"used_percent\":25,\"resets_at\":1761840120}}},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "b.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"resume\",\"cwd\":\"E:/proyectos/demo/\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5-codex\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":200,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":210}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"last_agent_message\":\"Terminado\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "c.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"resume\",\"cwd\":\"E:\\\\proyectos\\\\otro\"},\"timestamp\":\"2025-10-30T15:02:00.001Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":300,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":310}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.001Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\"},\"timestamp\":\"2025-10-30T15:02:00.001Z\"}\n"
+        },
+        {
+          "name": "d.jsonl",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"old\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":400,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":410}},\"rate_limits\":null},\"timestamp\":\"2025-10-29T15:01:59.999Z\"}\n"
+        },
+        {
+          "name": "e.jsonl",
+          "mtime": 1761231719999,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"skip\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":500,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":510}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "f.jsonl",
+          "mtime": 1761836520000,
+          "content": "invalid\n{\"type\":\"session_meta\",\"payload\":{\"id\":\"meta-only\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        },
+        {
+          "name": "g.txt",
+          "mtime": 1761836520000,
+          "content": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"skip-ext\"},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":600,\"cached_input_tokens\":20,\"output_tokens\":10,\"total_tokens\":610}},\"rate_limits\":null},\"timestamp\":\"2025-10-30T15:02:00.000Z\"}\n"
+        }
+      ],
+      "live": {
+        "fetchedAt": 1761836519000,
+        "limits": {
+          "planType": "plus",
+          "primary": {
+            "usedPercent": 0,
+            "windowDurationMins": 300
+          },
+          "secondary": {
+            "usedPercent": 5,
+            "windowDurationMins": 10080
+          }
+        }
+      },
+      "expected": {
+        "sessions": [
+          {
+            "id": "codex:a",
+            "sessionId": "a",
+            "provider": "codex",
+            "providerLabel": "Codex",
+            "surface": "cli",
+            "workspace": "C:\\",
+            "projectName": "",
+            "title": "Sesión Codex",
+            "model": "",
+            "isOpen": true,
+            "state": "running",
+            "stateLabel": "Activa",
+            "updatedAt": 1761836520000,
+            "turns": 1,
+            "tokens": {
+              "input": 80,
+              "cacheRead": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "total": 110,
+              "effective": 132,
+              "turns": 1
+            },
+            "lastMessage": "",
+            "currentAction": "Trabajando (actividad reciente)"
+          },
+          {
+            "id": "codex:resume",
+            "sessionId": "resume",
+            "provider": "codex",
+            "providerLabel": "Codex",
+            "surface": "app",
+            "workspace": "E:\\proyectos\\otro",
+            "projectName": "otro",
+            "title": "Sesión Codex",
+            "model": "",
+            "isOpen": true,
+            "state": "running",
+            "stateLabel": "Activa",
+            "updatedAt": 1761836520001,
+            "turns": 1,
+            "tokens": {
+              "input": 280,
+              "cacheRead": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "total": 310,
+              "effective": 332,
+              "turns": 1
+            },
+            "lastMessage": "",
+            "currentAction": "Trabajando (actividad reciente)"
+          }
+        ],
+        "dailyTokens": {
+          "2025-10-30": {
+            "input": 540,
+            "cacheRead": 60,
+            "cacheWrite": 0,
+            "output": 30,
+            "total": 630,
+            "effective": 696,
+            "turns": 3
+          },
+          "2025-10-29": {
+            "input": 380,
+            "cacheRead": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "total": 410,
+            "effective": 432,
+            "turns": 1
+          }
+        },
+        "codexQuota": {
+          "available": true,
+          "source": "codex-app-server",
+          "limitId": "codex",
+          "planType": "plus",
+          "updatedAt": 1761836519000,
+          "stale": false,
+          "fiveHourPct": 0,
+          "sevenDayPct": 5,
+          "nextFiveHourResetAt": null,
+          "nextWeeklyResetAt": null,
+          "windows": [
+            {
+              "usedPct": 0,
+              "windowMinutes": 300,
+              "resetsAt": null,
+              "expired": false
+            },
+            {
+              "usedPct": 5,
+              "windowMinutes": 10080,
+              "resetsAt": null,
+              "expired": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
