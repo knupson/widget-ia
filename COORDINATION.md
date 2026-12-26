@@ -1,5 +1,9 @@
 # Coordinación de trabajo
 
+## Codex — tarea 4 del port Rust
+
+Responsable: sesión Codex, rama proto/tauri. Alcance: collectors AGY, cuota AGY, servicio LevelDB WAL, integración y tests asociados. Reserva cerrada; sin commits por pedido explícito. Validación: cargo build --offline y cargo test --offline OK (61 tests), target externo indicado, sandbox activo y AGY aislado en fixtures del servidor. Paridad con 19 escenarios generados desde el JS. API Google y renovación de credenciales sin prueba en vivo.
+
 ## Codex — tarea 3 del port Rust
 
 Responsable: sesión Codex, rama proto/tauri. Alcance: collectors Codex y rate limits, registro e integración/cierre en servidor y fixtures de tests. Reserva cerrada al finalizar; sin commits por pedido explícito.
