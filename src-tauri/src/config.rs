@@ -142,6 +142,28 @@ pub fn discover_home(home: Option<PathBuf>, exe: &Path, cwd: &Path) -> anyhow::R
     anyhow::bail!("No se encontró config.example.json; definí AIPULSE_HOME")
 }
 
+/// Quita la herencia y deja sólo Administradores (S-1-5-32-544) y SYSTEM (S-1-5-18).
+fn restrict_to_admins(path: &Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let Ok(root) = crate::security::windows_directory() else {
+            return;
+        };
+        let icacls = root.join("System32").join("icacls.exe");
+        let _ = std::process::Command::new(icacls)
+            .arg(path)
+            .args(["/inheritance:r", "/grant:r", "*S-1-5-32-544:F", "*S-1-5-18:F"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(0x08000000)
+            .status();
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+}
+
 pub fn resolve_home() -> anyhow::Result<PathBuf> {
     let exe = std::env::current_exe()?;
     if crate::security::is_elevated() {
@@ -272,6 +294,13 @@ impl Config {
                 file.write_all(&bytes)?;
                 file.sync_all()?;
             }
+        }
+        if elevated {
+            // Program Files da lectura a Usuarios: el token queda sólo para Administradores y SYSTEM.
+            if !path.exists() {
+                std::fs::write(&path, "{}")?;
+            }
+            restrict_to_admins(&path);
         }
         Self::load_at(path, home, if elevated { None } else { port })
     }
