@@ -7,17 +7,20 @@
 ## 🛡️ Arquitectura de seguridad
 
 ### 1. Servidor local y `bindHost`
-- El servidor (`src/server.js`) escucha en `bindHost`. Si el `config.json` no tiene `bindHost`, el valor es **`127.0.0.1`** (sólo loopback). El código **nunca** reescribe `bindHost` a `0.0.0.0` por su cuenta.
+- El servidor (`src-tauri/src/server/`) escucha en `bindHost`. Si el `config.json` no tiene `bindHost`, el valor es **`127.0.0.1`** (sólo loopback). El código **nunca** reescribe `bindHost` a `0.0.0.0` por su cuenta.
 - Escuchar en la LAN requiere que **vos** escribas `"bindHost": "0.0.0.0"` (o una IP) en `config.json`. Al arrancar con una IP no loopback, el servidor deja un aviso en consola. En ese modo, cualquier cliente de la LAN necesita token (ver punto 2).
 - El túnel Cloudflare (si lo activás) siempre apunta a `http://127.0.0.1:<port>`, sin importar `bindHost`.
 
 ### 2. Autenticación
-- Un cliente **no loopback** (LAN, túnel) necesita `remoteAuthToken`. Se acepta en cabecera `Authorization: Bearer`, en `X-Auth-Token`, en la cookie `ai_pulse_token` o en `?token=` (la UI lo usa para SSE y para los enlaces/QR; ese formato queda en el historial del navegador).
-- Las peticiones **loopback sin cabecera `Origin`** (CLI, hooks, scripts locales) no piden token.
-- Las peticiones loopback **con `Origin`** (la UI del navegador o la ventana del widget) **sí piden token**. La ventana local lo recibe como cookie al cargar `/`: la cookie es `HttpOnly; SameSite=Strict; Path=/`, así que el JavaScript de la página no la puede leer.
-- La comparación del token usa `crypto.timingSafeEqual`.
+El widget instalado corre **elevado** (tiene que enfocar y escribir en un Windows Terminal elevado) y los demás procesos de tu usuario no. Por eso ningún pedido local puede actuar sin token, aunque venga de `127.0.0.1`.
+- **Toda petición `/api/` que modifica algo (POST/PUT/DELETE/PATCH) exige token, también desde loopback.** Lo mismo `GET /api/sessions/messages` (contenido de conversaciones) y todo lo que devuelva el token o un QR de emparejamiento.
+- Única excepción: `POST /api/hooks/event`, que usan los hooks de Claude y AGY (`src/scripts/local-hook.mjs`, sin token). Sólo se acepta desde loopback, **sin** `Origin` ni `Sec-Fetch-Site` (una página web abierta en el navegador sí los manda y queda rechazada), con cuerpo de hasta 16 KiB y un máximo de 200 estados guardados. Sólo registra eventos: no enfoca, no responde ni cambia la configuración. Los avisos de permiso que llegan sólo por esta vía se muestran como «no verificado».
+- Las lecturas sin datos sensibles (`/api/widget/compact`, `/api/state`, `/api/stream`, uso) siguen abiertas para loopback.
+- **Token local de la ventana**: al arrancar se genera uno aleatorio que vive sólo en memoria (nunca en disco, en una respuesta HTTP ni en el log). La ventana del widget lo recibe por el script de inicio de Tauri, como cookie `ai_pulse_ui_v2`. `GET /` ya no entrega ninguna cookie y además expira la vieja `ai_pulse_token`.
+- **Abrir en el navegador**: se pasa un código de un solo uso que vence a los 60 s; la página lo canjea por la cookie. El token persistente nunca va en una URL ni en una línea de comandos.
+- **Celular, LAN y túnel**: usan `remoteAuthToken` en `Authorization: Bearer`, `X-Auth-Token` o `?token=` (la UI lo usa para SSE y para los enlaces/QR; ese formato queda en el historial del navegador).
 - **Rate limit**: 10 intentos fallidos por IP en 10 minutos bloquean esa IP (HTTP 429) por el resto de la ventana. Por el túnel la IP se toma de `cf-connecting-ip`.
-- Los tokens generados en instalaciones nuevas tienen 128 bits. Las instalaciones existentes conservan su token anterior (64 bits); si querés regenerarlo, borrá `remoteAuthToken` de `config.json` y volvé a emparejar el celular.
+- Para regenerar `remoteAuthToken`: borrá ese campo de `config.json` (ver punto 4) y volvé a emparejar el celular.
 
 ### 2b. Lectura de credenciales de Antigravity (AGY)
 - `src/collectors/agyQuotaStatus.js` lee el access token OAuth de tu sesión local de Antigravity y lo envía **sólo** a `businessaicode.googleapis.com` (cabecera `Authorization`) para leer tu cuota oficial. Es el único caso en que el widget usa un token ajeno a `remoteAuthToken`.
@@ -30,7 +33,7 @@
 - **Nunca se envía a ntfy.sh.** El aviso de túnel activo y las alertas push llevan sólo la URL pública, sin token. El celular ya tiene su clave guardada.
 - El watchdog del túnel consulta `/api/widget/compact` con `Authorization: Bearer` (no en la URL).
 - `/api/state` y el stream SSE **no incluyen `remoteAuthToken`**. Las URLs de acceso móvil (`mobileAccess`) incluyen el token **sólo** para clientes loopback (la ventana local muestra el QR); para LAN y túnel se entregan sin `token=`.
-- `config.json` guarda el token en texto plano en tu disco. Está en `.gitignore`.
+- `config.json` guarda el token en texto plano. En la instalación elevada vive en `C:\Program Files\AI Pulse Widget\config.json` con acceso **sólo para Administradores y SYSTEM** (el widget lo fija en cada arranque). Una copia vieja en el repo se migra una vez **sin** el token (se genera uno nuevo) y el instalador la borra. Cuando el widget corre elevado ignora todas las variables `AIPULSE_*`, porque cualquier proceso del usuario las puede definir en `HKCU\Environment`.
 
 ### 5. Comandos de respuesta por ntfy: firmados
 - Un `remote_reply` recibido por ntfy se ejecuta **sólo si**: trae `sig` (HMAC-SHA256 con `remoteAuthToken`), `ts` está a ±2 minutos del reloj local y la firma no fue usada antes (cache en memoria).
@@ -45,7 +48,7 @@
 - `POST /api/remote/test` está **desactivado** salvo que `config.devMode` sea `true` (devuelve 404).
 - `POST /api/config` valida `ntfyTopic` con `^[A-Za-z0-9_-]{8,64}$`.
 - Los cuerpos JSON están limitados a 256 KB (HTTP 413). Los errores internos devuelven 500 sin detalle.
-- `POST /api/admin/handover` exige token.
+- `POST /api/admin/handover` exige token. Antes de mandarlo, el widget que arranca verifica que el proceso que escucha en el puerto sea el mismo ejecutable instalado.
 
 ### 7. Archivos estáticos y APK
 - La raíz estática (`src/public`) **no sirve** `.apk`, archivos que empiecen con punto ni `config*.json`. Responden 404.
@@ -67,6 +70,11 @@
 - La interfaz se carga desde `http://127.0.0.1:<puerto>` y sólo puede invocar los comandos que lista `src-tauri/permissions/widget-shell.toml` (`set_mode`, `get_mode`, `set_always_on_top`, `set_opacity`, `open_external`, `copy_text`, `hide_to_tray`, `quit_app`), habilitados por `src-tauri/capabilities/remote.json`.
 - `open_external` sólo abre URLs que empiezan con `http://` o `https://`.
 - El ejecutable se instala en `C:\Program Files\AI Pulse Widget\` (sólo escribible por administradores) porque corre elevado.
+- **Nada de código del usuario con privilegios elevados**:
+  - `cloudflared`, `agy` y `codex` se lanzan **sin elevación**, con el token de la sesión de Explorer, y en un Job que termina todo el árbol al cortarlos. Si no se puede bajar la elevación, no se lanzan. `cloudflared` elevado sólo se busca o descarga en `C:\Program Files\AI Pulse Widget\bin\`.
+  - Los enlaces se abren con `explorer.exe` sin elevación.
+  - Los scripts de PowerShell se pasan por stdin a `powershell.exe` de System32 (sin archivos `.ps1` temporales), con un entorno armado a mano: `PATH` y `PSModulePath` sólo del sistema y `TEMP` en una carpeta de la máquina.
+  - Al arrancar elevado se borran del entorno `WEBVIEW2_*`, `COR_*`, `COMPLUS_*`, `CORECLR_*` y `DOTNET_STARTUP_HOOKS`.
 
 ### 11. Binarios versionados
 El repositorio **sí versiona un ejecutable** (`git ls-files "*.exe"`):
