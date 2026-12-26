@@ -266,6 +266,15 @@ async fn task13_hook_body_and_overrides_are_bounded_and_provenance_is_recorded()
         state.read().await.hook_overrides["new"]["unverified"],
         false
     );
+    // Una página web del navegador manda Origin o Sec-Fetch-Site: sin token, rechazada.
+    let web = json!({"payload":{"session_id":"web","hook_event_name":"Notification","message":"x"}}).to_string();
+    for h in [("origin", "https://evil.example"), ("sec-fetch-site", "cross-site")] {
+        let status = request(&state, "POST", "/api/hooks/event", false, &[h], web.clone())
+            .await
+            .status();
+        assert!(status == 401 || status == 403, "{h:?} -> {status}");
+    }
+    assert!(state.read().await.hook_overrides.get("web").is_none());
 }
 
 #[test]

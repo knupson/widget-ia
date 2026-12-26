@@ -407,7 +407,12 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     {
         c.auth_failures.remove(&ip);
     }
-    let hook_ingestion = local && method == "POST" && path == "/api/hooks/event";
+    // Los hooks reales no mandan Origin ni Sec-Fetch-Site; una página web en el navegador sí.
+    let hook_ingestion = local
+        && method == "POST"
+        && path == "/api/hooks/event"
+        && header(headers, "origin").is_empty()
+        && matches!(header(headers, "sec-fetch-site"), "" | "none");
     let mutation = matches!(method, "POST" | "PUT" | "DELETE" | "PATCH");
     let browser_exchange = local && method == "POST" && path == "/api/auth/browser";
     if !hook_ingestion

@@ -206,7 +206,8 @@ mod hardening_tests {
         let mut cfg = Config::load_for_policy(home.clone(), &exe, Some("1"), true).unwrap();
         assert_eq!(cfg.path, install.join("config.json"));
         assert_eq!(cfg.port().unwrap(), 12345);
-        assert_eq!(cfg.value["remoteAuthToken"], "migration");
+        assert_ne!(cfg.value["remoteAuthToken"], "migration");
+        assert!(cfg.value["remoteAuthToken"].as_str().is_some_and(|t| !t.is_empty()));
         cfg.value["remoteAuthToken"] = json!("installed");
         cfg.save();
         // El atacante puede reemplazar el repo entero, pero ya no es fuente de secretos.
@@ -286,7 +287,14 @@ impl Config {
             if legacy.is_file() {
                 // Crear una sola vez; jamás sobrescribir una configuración instalada.
                 use std::io::Write;
-                let bytes = std::fs::read(legacy)?;
+                // El token del repo pudo leerlo cualquier proceso del usuario: no se migra y
+                // load_at genera uno nuevo (hay que volver a emparejar el celular).
+                let mut legacy_value: Value =
+                    crate::js::from_str(&std::fs::read_to_string(legacy)?).unwrap_or(json!({}));
+                if let Some(obj) = legacy_value.as_object_mut() {
+                    obj.remove("remoteAuthToken");
+                }
+                let bytes = serde_json::to_vec_pretty(&legacy_value)?;
                 let mut file = std::fs::OpenOptions::new()
                     .write(true)
                     .create_new(true)
