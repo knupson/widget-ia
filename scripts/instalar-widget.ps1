@@ -1,7 +1,7 @@
 ﻿# Compila el widget Rust (release) y lo instala en "C:\Program Files\AI Pulse Widget".
 # El exe corre elevado: vive en una carpeta que sólo un administrador puede escribir.
-# Los datos (config.json, assets, src/scripts) siguen en el repo; el exe lo encuentra por
-# "aipulse-home.txt", que queda a su lado. Actualiza la tarea programada "AI Pulse Widget (elevado)"
+# config.json vive al lado del exe (sólo Administradores y SYSTEM); assets y src/scripts siguen
+# en el repo, que el exe encuentra por "aipulse-home.txt". Actualiza la tarea programada "AI Pulse Widget (elevado)"
 # y el acceso directo del menú Inicio.
 # Correr desde una consola elevada (el widget tiene que quedar con la misma elevación que Windows Terminal).
 # Uso: pwsh -File scripts\instalar-widget.ps1 [-SinCompilar]
@@ -29,10 +29,12 @@ if (-not (Test-Path $rel)) { throw "No existe $rel" }
 
 # Cerrar el widget actual (instalado o el exe viejo del repo) de forma ordenada antes de reemplazarlo.
 $procs = @(Get-Process | Where-Object { $_.Path -eq $exe -or $_.Path -eq $oldExe })
-$cfgPath = Join-Path $repo 'config.json'
-if ($procs.Count -gt 0 -and (Test-Path $cfgPath)) {
+$repoCfg = Join-Path $repo 'config.json'
+$cfgPath = Join-Path $installDir 'config.json'
+$tokenCfg = if (Test-Path $cfgPath) { $cfgPath } else { $repoCfg }
+if ($procs.Count -gt 0 -and (Test-Path $tokenCfg)) {
   try {
-    $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $cfg = Get-Content -LiteralPath $tokenCfg -Raw -Encoding UTF8 | ConvertFrom-Json
     $port = if ($cfg.port) { [int]$cfg.port } else { 19876 }
     if ($cfg.remoteAuthToken) {
       [void](Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$port/api/admin/shutdown" -Headers @{ Authorization = "Bearer $($cfg.remoteAuthToken)" } -TimeoutSec 3)
@@ -69,6 +71,13 @@ if (Test-Path $oldExe) { Remove-Item -LiteralPath $oldExe -Force }
 Start-Process $exe -WorkingDirectory $installDir | Out-Null
 foreach ($i in 1..40) {
   Start-Sleep -Milliseconds 500
-  try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://127.0.0.1:19876/api/widget/compact).StatusCode -eq 200) { "Widget arriba en $($i/2) s ($exe)"; exit 0 } } catch {}
+  try {
+    if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://127.0.0.1:19876/api/widget/compact).StatusCode -eq 200) {
+      # El exe ya migró config.json junto a sí (sin el token viejo, sólo Administradores y SYSTEM):
+      # la copia del repo, legible por cualquier proceso del usuario, se borra.
+      if ((Test-Path $cfgPath) -and (Test-Path $repoCfg)) { Remove-Item -LiteralPath $repoCfg -Force }
+      "Widget arriba en $($i/2) s ($exe)"; exit 0
+    }
+  } catch {}
 }
 throw 'El widget no respondió en 20 s en http://127.0.0.1:19876'
