@@ -1,0 +1,2813 @@
+{
+  "now": 1793383200000,
+  "projects": [
+    {
+      "content": "{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T12:00:00Z\",\"message\":{\"id\":\"m1\",\"model\":\"z-nuevo\",\"usage\":{\"input_tokens\":100,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-28T12:00:00Z\",\"message\":{\"id\":\"m2\",\"model\":\"a-nuevo\",\"usage\":{\"input_tokens\":100,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T13:00:00Z\",\"message\":{\"id\":\"m3\",\"model\":\"claude-opus-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29\",\"message\":{\"id\":\"m4\",\"model\":\"claude-sonnet-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T13:00:00\",\"message\":{\"id\":\"m5\",\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T14:00:00Z\",\"message\":{\"id\":\"m6\",\"model\":\"claude-fable-5-1\",\"usage\":{\"input_tokens\":3.5,\"output_tokens\":2.25}}}",
+      "record": {
+        "provider": "claude",
+        "isSubagent": false,
+        "projectSlug": null,
+        "cwd": "E:/repos/paridad",
+        "lastSeenMs": 1793289600000,
+        "hasUsage": true,
+        "daily": {
+          "2026-10-29": {
+            "tokens": {
+              "input": 123.5,
+              "output": 8.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 131.75
+            },
+            "byHour": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              102,
+              12,
+              5.75,
+              0,
+              12,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "byModel": {
+              "z-nuevo": {
+                "input": 100,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 102
+              },
+              "claude-opus-5-5": {
+                "input": 10,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 12
+              },
+              "claude-haiku-5-5": {
+                "input": 10,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 12
+              },
+              "claude-fable-5-1": {
+                "input": 3.5,
+                "output": 2.25,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 5.75
+              }
+            }
+          },
+          "2026-10-28": {
+            "tokens": {
+              "input": 110,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 114
+            },
+            "byHour": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              102,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              12,
+              0,
+              0
+            ],
+            "byModel": {
+              "a-nuevo": {
+                "input": 100,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 102
+              },
+              "claude-sonnet-5-5": {
+                "input": 10,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 12
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "generatedAt": 1793383200000,
+        "updatedAt": 1793383200000,
+        "computing": false,
+        "stale": false,
+        "lastError": null,
+        "windowDays": 183,
+        "fromDate": "2026-04-30",
+        "toDate": "2026-10-30",
+        "coverage": {
+          "sourcesConfigured": 2,
+          "sourcesAvailable": 2,
+          "claudeAvailable": true,
+          "codexAvailable": true,
+          "scannedFiles": 1,
+          "cachedFiles": 0,
+          "incrementalFiles": 0,
+          "fullReadFiles": 1,
+          "bytesRead": 0,
+          "unreadableFiles": 0,
+          "errorCount": 0,
+          "errors": [],
+          "status": "ok"
+        },
+        "pricing": {
+          "asOf": "2026-10-30",
+          "isEstimate": true,
+          "models": {
+            "claude-fable-5-1": {
+              "input": 10,
+              "output": 50,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 0.25
+            },
+            "claude-opus-5-5": {
+              "input": 4,
+              "output": 20,
+              "cacheWrite5m": 5,
+              "cacheWrite1h": 8,
+              "cacheRead": 0.2
+            },
+            "claude-sonnet-5-5": {
+              "input": 2,
+              "output": 10,
+              "cacheWrite5m": 2.5,
+              "cacheWrite1h": 4,
+              "cacheRead": 0.2
+            },
+            "claude-haiku-5-5": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheWrite5m": 0.125,
+              "cacheWrite1h": 0.2,
+              "cacheRead": 0.01
+            },
+            "claude-opus-4-8": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-7": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-6": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-5": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-1": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-opus-4-0": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-3-opus": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-sonnet-4-6": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-5": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-0": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-7-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-5-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-haiku-4-5": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "claude-3-5-haiku": {
+              "input": 0.8,
+              "output": 4,
+              "cacheWrite5m": 1,
+              "cacheWrite1h": 1.6,
+              "cacheRead": 0.08
+            },
+            "claude-3-haiku": {
+              "input": 0.25,
+              "output": 1.25,
+              "cacheWrite5m": 0.3,
+              "cacheWrite1h": 0.5,
+              "cacheRead": 0.03
+            },
+            "gpt-5-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex-max": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.1-codex-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.2-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.3-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.2": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "codex-mini-latest": {
+              "input": 1.5,
+              "output": 6,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.375
+            },
+            "o3": {
+              "input": 2,
+              "output": 8,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.5
+            },
+            "o4-mini": {
+              "input": 1.1,
+              "output": 4.4,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.275
+            }
+          },
+          "families": {
+            "opus": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "haiku": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            }
+          },
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "a-nuevo",
+            "z-nuevo"
+          ]
+        },
+        "activity": {
+          "days": [
+            {
+              "date": "2026-10-28",
+              "total": 114,
+              "input": 110,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            },
+            {
+              "date": "2026-10-29",
+              "total": 131.75,
+              "input": 123.5,
+              "output": 8.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            }
+          ],
+          "maxDailyTokens": 131.75,
+          "activeDaysCount": 2
+        },
+        "projects": [
+          {
+            "name": "paridad",
+            "path": "E:/repos/paridad",
+            "providers": [
+              "claude"
+            ],
+            "sessions": 1,
+            "lastSeen": 1793289600000,
+            "tokens": {
+              "input": 233.5,
+              "output": 12.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 245.75
+            },
+            "models": [
+              {
+                "model": "z-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "a-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "claude-opus-5-5",
+                "pricingKey": "claude-opus-5-5",
+                "family": "opus",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00008
+              },
+              {
+                "model": "claude-haiku-5-5",
+                "pricingKey": "claude-haiku-5-5",
+                "family": "haiku",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.000002
+              },
+              {
+                "model": "claude-sonnet-5-5",
+                "pricingKey": "claude-sonnet-5-5",
+                "family": "sonnet",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00004
+              },
+              {
+                "model": "claude-fable-5-1",
+                "pricingKey": "claude-fable-5-1",
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 3.5,
+                  "output": 2.25,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 5.75
+                },
+                "estimatedCostUsd": 0.0001475
+              }
+            ],
+            "estimatedCostUsd": 0.0003,
+            "knownCostUsd": 0.0003,
+            "costPartial": true,
+            "unpricedTokens": 204,
+            "unpricedModels": [
+              "z-nuevo",
+              "a-nuevo"
+            ]
+          }
+        ],
+        "totals": {
+          "tokens": {
+            "input": 233.5,
+            "output": 12.25,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cacheWrite5m": 0,
+            "cacheWrite1h": 0,
+            "total": 245.75
+          },
+          "projectsCount": 1,
+          "estimatedCostUsd": 0.0003,
+          "knownCostUsd": 0.0003,
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "z-nuevo",
+            "a-nuevo"
+          ]
+        }
+      },
+      "repriced": {
+        "generatedAt": 1793383200000,
+        "updatedAt": 1793383200000,
+        "computing": false,
+        "stale": false,
+        "lastError": null,
+        "windowDays": 183,
+        "fromDate": "2026-04-30",
+        "toDate": "2026-10-30",
+        "coverage": {
+          "sourcesConfigured": 2,
+          "sourcesAvailable": 2,
+          "claudeAvailable": true,
+          "codexAvailable": true,
+          "scannedFiles": 1,
+          "cachedFiles": 0,
+          "incrementalFiles": 0,
+          "fullReadFiles": 1,
+          "bytesRead": 0,
+          "unreadableFiles": 0,
+          "errorCount": 0,
+          "errors": [],
+          "status": "ok"
+        },
+        "pricing": {
+          "asOf": "2026-10-30",
+          "isEstimate": true,
+          "models": {
+            "claude-fable-5-1": {
+              "input": 10,
+              "output": 50,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 0.25
+            },
+            "claude-opus-5-5": {
+              "input": 4,
+              "output": 20,
+              "cacheWrite5m": 5,
+              "cacheWrite1h": 8,
+              "cacheRead": 0.2
+            },
+            "claude-sonnet-5-5": {
+              "input": 2,
+              "output": 10,
+              "cacheWrite5m": 2.5,
+              "cacheWrite1h": 4,
+              "cacheRead": 0.2
+            },
+            "claude-haiku-5-5": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheWrite5m": 0.125,
+              "cacheWrite1h": 0.2,
+              "cacheRead": 0.01
+            },
+            "claude-opus-4-8": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-7": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-6": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-5": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-1": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-opus-4-0": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-3-opus": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-sonnet-4-6": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-5": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-0": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-7-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-5-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-haiku-4-5": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "claude-3-5-haiku": {
+              "input": 0.8,
+              "output": 4,
+              "cacheWrite5m": 1,
+              "cacheWrite1h": 1.6,
+              "cacheRead": 0.08
+            },
+            "claude-3-haiku": {
+              "input": 0.25,
+              "output": 1.25,
+              "cacheWrite5m": 0.3,
+              "cacheWrite1h": 0.5,
+              "cacheRead": 0.03
+            },
+            "gpt-5-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex-max": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.1-codex-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.2-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.3-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.2": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "codex-mini-latest": {
+              "input": 1.5,
+              "output": 6,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.375
+            },
+            "o3": {
+              "input": 2,
+              "output": 8,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.5
+            },
+            "o4-mini": {
+              "input": 1.1,
+              "output": 4.4,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.275
+            }
+          },
+          "families": {
+            "opus": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "haiku": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            }
+          },
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "a-nuevo",
+            "z-nuevo"
+          ]
+        },
+        "activity": {
+          "days": [
+            {
+              "date": "2026-10-28",
+              "total": 114,
+              "input": 110,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            },
+            {
+              "date": "2026-10-29",
+              "total": 131.75,
+              "input": 123.5,
+              "output": 8.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            }
+          ],
+          "maxDailyTokens": 131.75,
+          "activeDaysCount": 2
+        },
+        "projects": [
+          {
+            "name": "paridad",
+            "path": "E:/repos/paridad",
+            "providers": [
+              "claude"
+            ],
+            "sessions": 1,
+            "lastSeen": 1793289600000,
+            "tokens": {
+              "input": 233.5,
+              "output": 12.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 245.75
+            },
+            "models": [
+              {
+                "model": "z-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "a-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "claude-opus-5-5",
+                "pricingKey": "claude-opus-5-5",
+                "family": "opus",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00008
+              },
+              {
+                "model": "claude-haiku-5-5",
+                "pricingKey": "claude-haiku-5-5",
+                "family": "haiku",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.000002
+              },
+              {
+                "model": "claude-sonnet-5-5",
+                "pricingKey": "claude-sonnet-5-5",
+                "family": "sonnet",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00004
+              },
+              {
+                "model": "claude-fable-5-1",
+                "pricingKey": "claude-fable-5-1",
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 3.5,
+                  "output": 2.25,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 5.75
+                },
+                "estimatedCostUsd": 0.0001475
+              }
+            ],
+            "estimatedCostUsd": 0.0003,
+            "knownCostUsd": 0.0003,
+            "costPartial": true,
+            "unpricedTokens": 204,
+            "unpricedModels": [
+              "z-nuevo",
+              "a-nuevo"
+            ]
+          }
+        ],
+        "totals": {
+          "tokens": {
+            "input": 233.5,
+            "output": 12.25,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cacheWrite5m": 0,
+            "cacheWrite1h": 0,
+            "total": 245.75
+          },
+          "projectsCount": 1,
+          "estimatedCostUsd": 0.0003,
+          "knownCostUsd": 0.0003,
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "z-nuevo",
+            "a-nuevo"
+          ]
+        }
+      }
+    },
+    {
+      "content": "{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T14:00:00Z\",\"message\":{\"id\":\"m6\",\"model\":\"claude-fable-5-1\",\"usage\":{\"input_tokens\":3.5,\"output_tokens\":2.25}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T13:00:00\",\"message\":{\"id\":\"m5\",\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29\",\"message\":{\"id\":\"m4\",\"model\":\"claude-sonnet-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T13:00:00Z\",\"message\":{\"id\":\"m3\",\"model\":\"claude-opus-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-28T12:00:00Z\",\"message\":{\"id\":\"m2\",\"model\":\"a-nuevo\",\"usage\":{\"input_tokens\":100,\"output_tokens\":2}}}\n{\"type\":\"assistant\",\"cwd\":\"E:/repos/paridad\",\"timestamp\":\"2026-10-29T12:00:00Z\",\"message\":{\"id\":\"m1\",\"model\":\"z-nuevo\",\"usage\":{\"input_tokens\":100,\"output_tokens\":2}}}",
+      "record": {
+        "provider": "claude",
+        "isSubagent": false,
+        "projectSlug": null,
+        "cwd": "E:/repos/paridad",
+        "lastSeenMs": 1793289600000,
+        "hasUsage": true,
+        "daily": {
+          "2026-10-29": {
+            "tokens": {
+              "input": 123.5,
+              "output": 8.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 131.75
+            },
+            "byHour": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              102,
+              12,
+              5.75,
+              0,
+              12,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "byModel": {
+              "claude-fable-5-1": {
+                "input": 3.5,
+                "output": 2.25,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 5.75
+              },
+              "claude-haiku-5-5": {
+                "input": 10,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 12
+              },
+              "claude-opus-5-5": {
+                "input": 10,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 12
+              },
+              "z-nuevo": {
+                "input": 100,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 102
+              }
+            }
+          },
+          "2026-10-28": {
+            "tokens": {
+              "input": 110,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 114
+            },
+            "byHour": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              102,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              12,
+              0,
+              0
+            ],
+            "byModel": {
+              "claude-sonnet-5-5": {
+                "input": 10,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 12
+              },
+              "a-nuevo": {
+                "input": 100,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cacheWrite5m": 0,
+                "cacheWrite1h": 0,
+                "total": 102
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "generatedAt": 1793383200000,
+        "updatedAt": 1793383200000,
+        "computing": false,
+        "stale": false,
+        "lastError": null,
+        "windowDays": 183,
+        "fromDate": "2026-04-30",
+        "toDate": "2026-10-30",
+        "coverage": {
+          "sourcesConfigured": 2,
+          "sourcesAvailable": 2,
+          "claudeAvailable": true,
+          "codexAvailable": true,
+          "scannedFiles": 1,
+          "cachedFiles": 0,
+          "incrementalFiles": 0,
+          "fullReadFiles": 1,
+          "bytesRead": 0,
+          "unreadableFiles": 0,
+          "errorCount": 0,
+          "errors": [],
+          "status": "ok"
+        },
+        "pricing": {
+          "asOf": "2026-10-30",
+          "isEstimate": true,
+          "models": {
+            "claude-fable-5-1": {
+              "input": 10,
+              "output": 50,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 0.25
+            },
+            "claude-opus-5-5": {
+              "input": 4,
+              "output": 20,
+              "cacheWrite5m": 5,
+              "cacheWrite1h": 8,
+              "cacheRead": 0.2
+            },
+            "claude-sonnet-5-5": {
+              "input": 2,
+              "output": 10,
+              "cacheWrite5m": 2.5,
+              "cacheWrite1h": 4,
+              "cacheRead": 0.2
+            },
+            "claude-haiku-5-5": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheWrite5m": 0.125,
+              "cacheWrite1h": 0.2,
+              "cacheRead": 0.01
+            },
+            "claude-opus-4-8": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-7": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-6": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-5": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-1": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-opus-4-0": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-3-opus": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-sonnet-4-6": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-5": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-0": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-7-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-5-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-haiku-4-5": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "claude-3-5-haiku": {
+              "input": 0.8,
+              "output": 4,
+              "cacheWrite5m": 1,
+              "cacheWrite1h": 1.6,
+              "cacheRead": 0.08
+            },
+            "claude-3-haiku": {
+              "input": 0.25,
+              "output": 1.25,
+              "cacheWrite5m": 0.3,
+              "cacheWrite1h": 0.5,
+              "cacheRead": 0.03
+            },
+            "gpt-5-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex-max": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.1-codex-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.2-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.3-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.2": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "codex-mini-latest": {
+              "input": 1.5,
+              "output": 6,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.375
+            },
+            "o3": {
+              "input": 2,
+              "output": 8,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.5
+            },
+            "o4-mini": {
+              "input": 1.1,
+              "output": 4.4,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.275
+            }
+          },
+          "families": {
+            "opus": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "haiku": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            }
+          },
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "a-nuevo",
+            "z-nuevo"
+          ]
+        },
+        "activity": {
+          "days": [
+            {
+              "date": "2026-10-28",
+              "total": 114,
+              "input": 110,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            },
+            {
+              "date": "2026-10-29",
+              "total": 131.75,
+              "input": 123.5,
+              "output": 8.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            }
+          ],
+          "maxDailyTokens": 131.75,
+          "activeDaysCount": 2
+        },
+        "projects": [
+          {
+            "name": "paridad",
+            "path": "E:/repos/paridad",
+            "providers": [
+              "claude"
+            ],
+            "sessions": 1,
+            "lastSeen": 1793289600000,
+            "tokens": {
+              "input": 233.5,
+              "output": 12.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 245.75
+            },
+            "models": [
+              {
+                "model": "z-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "a-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "claude-haiku-5-5",
+                "pricingKey": "claude-haiku-5-5",
+                "family": "haiku",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.000002
+              },
+              {
+                "model": "claude-opus-5-5",
+                "pricingKey": "claude-opus-5-5",
+                "family": "opus",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00008
+              },
+              {
+                "model": "claude-sonnet-5-5",
+                "pricingKey": "claude-sonnet-5-5",
+                "family": "sonnet",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00004
+              },
+              {
+                "model": "claude-fable-5-1",
+                "pricingKey": "claude-fable-5-1",
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 3.5,
+                  "output": 2.25,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 5.75
+                },
+                "estimatedCostUsd": 0.0001475
+              }
+            ],
+            "estimatedCostUsd": 0.0003,
+            "knownCostUsd": 0.0003,
+            "costPartial": true,
+            "unpricedTokens": 204,
+            "unpricedModels": [
+              "z-nuevo",
+              "a-nuevo"
+            ]
+          }
+        ],
+        "totals": {
+          "tokens": {
+            "input": 233.5,
+            "output": 12.25,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cacheWrite5m": 0,
+            "cacheWrite1h": 0,
+            "total": 245.75
+          },
+          "projectsCount": 1,
+          "estimatedCostUsd": 0.0003,
+          "knownCostUsd": 0.0003,
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "z-nuevo",
+            "a-nuevo"
+          ]
+        }
+      },
+      "repriced": {
+        "generatedAt": 1793383200000,
+        "updatedAt": 1793383200000,
+        "computing": false,
+        "stale": false,
+        "lastError": null,
+        "windowDays": 183,
+        "fromDate": "2026-04-30",
+        "toDate": "2026-10-30",
+        "coverage": {
+          "sourcesConfigured": 2,
+          "sourcesAvailable": 2,
+          "claudeAvailable": true,
+          "codexAvailable": true,
+          "scannedFiles": 1,
+          "cachedFiles": 0,
+          "incrementalFiles": 0,
+          "fullReadFiles": 1,
+          "bytesRead": 0,
+          "unreadableFiles": 0,
+          "errorCount": 0,
+          "errors": [],
+          "status": "ok"
+        },
+        "pricing": {
+          "asOf": "2026-10-30",
+          "isEstimate": true,
+          "models": {
+            "claude-fable-5-1": {
+              "input": 10,
+              "output": 50,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 0.25
+            },
+            "claude-opus-5-5": {
+              "input": 4,
+              "output": 20,
+              "cacheWrite5m": 5,
+              "cacheWrite1h": 8,
+              "cacheRead": 0.2
+            },
+            "claude-sonnet-5-5": {
+              "input": 2,
+              "output": 10,
+              "cacheWrite5m": 2.5,
+              "cacheWrite1h": 4,
+              "cacheRead": 0.2
+            },
+            "claude-haiku-5-5": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheWrite5m": 0.125,
+              "cacheWrite1h": 0.2,
+              "cacheRead": 0.01
+            },
+            "claude-opus-4-8": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-7": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-6": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-5": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "claude-opus-4-1": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-opus-4-0": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-3-opus": {
+              "input": 15,
+              "output": 75,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5
+            },
+            "claude-sonnet-4-6": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-5": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-sonnet-4-0": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-7-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-3-5-sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "claude-haiku-4-5": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "claude-3-5-haiku": {
+              "input": 0.8,
+              "output": 4,
+              "cacheWrite5m": 1,
+              "cacheWrite1h": 1.6,
+              "cacheRead": 0.08
+            },
+            "claude-3-haiku": {
+              "input": 0.25,
+              "output": 1.25,
+              "cacheWrite5m": 0.3,
+              "cacheWrite1h": 0.5,
+              "cacheRead": 0.03
+            },
+            "gpt-5-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1-codex-max": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5.1": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            },
+            "gpt-5-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.1-codex-mini": {
+              "input": 0.25,
+              "output": 2,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.025
+            },
+            "gpt-5.2-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.3-codex": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "gpt-5.2": {
+              "input": 1.75,
+              "output": 14,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.175
+            },
+            "codex-mini-latest": {
+              "input": 1.5,
+              "output": 6,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.375
+            },
+            "o3": {
+              "input": 2,
+              "output": 8,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.5
+            },
+            "o4-mini": {
+              "input": 1.1,
+              "output": 4.4,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.275
+            }
+          },
+          "families": {
+            "opus": {
+              "input": 5,
+              "output": 25,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5
+            },
+            "sonnet": {
+              "input": 3,
+              "output": 15,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3
+            },
+            "haiku": {
+              "input": 1,
+              "output": 5,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1
+            },
+            "codex": {
+              "input": 1.25,
+              "output": 10,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "cacheRead": 0.125
+            }
+          },
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "a-nuevo",
+            "z-nuevo"
+          ]
+        },
+        "activity": {
+          "days": [
+            {
+              "date": "2026-10-28",
+              "total": 114,
+              "input": 110,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            },
+            {
+              "date": "2026-10-29",
+              "total": 131.75,
+              "input": 123.5,
+              "output": 8.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "peakHour": 9
+            }
+          ],
+          "maxDailyTokens": 131.75,
+          "activeDaysCount": 2
+        },
+        "projects": [
+          {
+            "name": "paridad",
+            "path": "E:/repos/paridad",
+            "providers": [
+              "claude"
+            ],
+            "sessions": 1,
+            "lastSeen": 1793289600000,
+            "tokens": {
+              "input": 233.5,
+              "output": 12.25,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cacheWrite5m": 0,
+              "cacheWrite1h": 0,
+              "total": 245.75
+            },
+            "models": [
+              {
+                "model": "z-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "a-nuevo",
+                "pricingKey": null,
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 100,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 102
+                },
+                "estimatedCostUsd": null
+              },
+              {
+                "model": "claude-haiku-5-5",
+                "pricingKey": "claude-haiku-5-5",
+                "family": "haiku",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.000002
+              },
+              {
+                "model": "claude-opus-5-5",
+                "pricingKey": "claude-opus-5-5",
+                "family": "opus",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00008
+              },
+              {
+                "model": "claude-sonnet-5-5",
+                "pricingKey": "claude-sonnet-5-5",
+                "family": "sonnet",
+                "provider": "claude",
+                "tokens": {
+                  "input": 10,
+                  "output": 2,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 12
+                },
+                "estimatedCostUsd": 0.00004
+              },
+              {
+                "model": "claude-fable-5-1",
+                "pricingKey": "claude-fable-5-1",
+                "family": null,
+                "provider": "claude",
+                "tokens": {
+                  "input": 3.5,
+                  "output": 2.25,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "cacheWrite5m": 0,
+                  "cacheWrite1h": 0,
+                  "total": 5.75
+                },
+                "estimatedCostUsd": 0.0001475
+              }
+            ],
+            "estimatedCostUsd": 0.0003,
+            "knownCostUsd": 0.0003,
+            "costPartial": true,
+            "unpricedTokens": 204,
+            "unpricedModels": [
+              "z-nuevo",
+              "a-nuevo"
+            ]
+          }
+        ],
+        "totals": {
+          "tokens": {
+            "input": 233.5,
+            "output": 12.25,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cacheWrite5m": 0,
+            "cacheWrite1h": 0,
+            "total": 245.75
+          },
+          "projectsCount": 1,
+          "estimatedCostUsd": 0.0003,
+          "knownCostUsd": 0.0003,
+          "costPartial": true,
+          "unpricedTokens": 204,
+          "unpricedModels": [
+            "z-nuevo",
+            "a-nuevo"
+          ]
+        }
+      }
+    }
+  ],
+  "histories": [
+    {
+      "quota": {
+        "available": true,
+        "fiveHourPct": 80,
+        "nextFiveHourResetAt": true
+      },
+      "values": [
+        {
+          "k": "claude_5h",
+          "p": 80,
+          "r": 1
+        }
+      ]
+    },
+    {
+      "quota": {
+        "available": true,
+        "fiveHourPct": 80,
+        "nextFiveHourResetAt": false
+      },
+      "values": [
+        {
+          "k": "claude_5h",
+          "p": 80
+        }
+      ]
+    },
+    {
+      "quota": {
+        "available": true,
+        "fiveHourPct": 80,
+        "nextFiveHourResetAt": "123.5"
+      },
+      "values": [
+        {
+          "k": "claude_5h",
+          "p": 80,
+          "r": 124
+        }
+      ]
+    },
+    {
+      "quota": {
+        "available": true,
+        "fiveHourPct": 80,
+        "nextFiveHourResetAt": [
+          456
+        ]
+      },
+      "values": [
+        {
+          "k": "claude_5h",
+          "p": 80,
+          "r": 456
+        }
+      ]
+    },
+    {
+      "quota": {
+        "available": true,
+        "fiveHourPct": 80,
+        "nextFiveHourResetAt": null
+      },
+      "values": [
+        {
+          "k": "claude_5h",
+          "p": 80
+        }
+      ]
+    },
+    {
+      "quota": {
+        "available": true,
+        "fiveHourPct": 80,
+        "nextFiveHourResetAt": 0
+      },
+      "values": [
+        {
+          "k": "claude_5h",
+          "p": 80
+        }
+      ]
+    },
+    {
+      "quota": {
+        "available": true,
+        "fiveHourPct": 80,
+        "nextFiveHourResetAt": -10
+      },
+      "values": [
+        {
+          "k": "claude_5h",
+          "p": 80
+        }
+      ]
+    }
+  ],
+  "ranges": [
+    {
+      "range": "1h",
+      "samples": [
+        {
+          "t": -0.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 0,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        }
+      ],
+      "now": 86400000,
+      "result": {
+        "range": "1h",
+        "from": 82800000,
+        "to": 86400000,
+        "sampleIntervalMin": 5,
+        "samples": [
+          {
+            "t": 86460000,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "key": "claude_5h",
+            "label": "Claude · 5h",
+            "shortLabel": "CL 5h",
+            "provider": "claude",
+            "window": "5h",
+            "points": [
+              {
+                "i": 0,
+                "t": 86460000,
+                "p": 23
+              }
+            ],
+            "runs": [
+              [
+                {
+                  "i": 0,
+                  "t": 86460000,
+                  "p": 23
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "range": "24h",
+      "samples": [
+        {
+          "t": -0.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 0,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        }
+      ],
+      "now": 86400000,
+      "result": {
+        "range": "24h",
+        "from": 0,
+        "to": 86400000,
+        "sampleIntervalMin": 5,
+        "samples": [
+          {
+            "t": 0,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          },
+          {
+            "t": 86460000,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "key": "claude_5h",
+            "label": "Claude · 5h",
+            "shortLabel": "CL 5h",
+            "provider": "claude",
+            "window": "5h",
+            "points": [
+              {
+                "i": 0,
+                "t": 0,
+                "p": 23
+              },
+              {
+                "i": 1,
+                "t": 86460000,
+                "p": 23
+              }
+            ],
+            "runs": [
+              [
+                {
+                  "i": 0,
+                  "t": 0,
+                  "p": 23
+                },
+                {
+                  "i": 1,
+                  "t": 86460000,
+                  "p": 23
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "range": "7d",
+      "samples": [
+        {
+          "t": -0.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 0,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        }
+      ],
+      "now": 86400000,
+      "result": {
+        "range": "7d",
+        "from": -518400000,
+        "to": 86400000,
+        "sampleIntervalMin": 5,
+        "samples": [
+          {
+            "t": -0.5,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          },
+          {
+            "t": 0,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          },
+          {
+            "t": 86460000,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "key": "claude_5h",
+            "label": "Claude · 5h",
+            "shortLabel": "CL 5h",
+            "provider": "claude",
+            "window": "5h",
+            "points": [
+              {
+                "i": 0,
+                "t": -0.5,
+                "p": 23
+              },
+              {
+                "i": 1,
+                "t": 0,
+                "p": 23
+              },
+              {
+                "i": 2,
+                "t": 86460000,
+                "p": 23
+              }
+            ],
+            "runs": [
+              [
+                {
+                  "i": 0,
+                  "t": -0.5,
+                  "p": 23
+                },
+                {
+                  "i": 1,
+                  "t": 0,
+                  "p": 23
+                },
+                {
+                  "i": 2,
+                  "t": 86460000,
+                  "p": 23
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "range": "bad",
+      "samples": [
+        {
+          "t": -0.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 0,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        },
+        {
+          "t": 86460000.5,
+          "v": [
+            {
+              "k": "claude_5h",
+              "p": 23
+            }
+          ]
+        }
+      ],
+      "now": 86400000,
+      "result": {
+        "range": "24h",
+        "from": 0,
+        "to": 86400000,
+        "sampleIntervalMin": 5,
+        "samples": [
+          {
+            "t": 0,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          },
+          {
+            "t": 86460000,
+            "v": [
+              {
+                "k": "claude_5h",
+                "p": 23
+              }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "key": "claude_5h",
+            "label": "Claude · 5h",
+            "shortLabel": "CL 5h",
+            "provider": "claude",
+            "window": "5h",
+            "points": [
+              {
+                "i": 0,
+                "t": 0,
+                "p": 23
+              },
+              {
+                "i": 1,
+                "t": 86460000,
+                "p": 23
+              }
+            ],
+            "runs": [
+              [
+                {
+                  "i": 0,
+                  "t": 0,
+                  "p": 23
+                },
+                {
+                  "i": 1,
+                  "t": 86460000,
+                  "p": 23
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "conversations": {
+    "agy": "{\"type\":\"USER_INPUT\",\"content\":\"Mensaje 0\",\"created_at\":\"1969-12-31T23:59:59Z\",\"step_index\":0}\n{\"type\":\"USER_INPUT\",\"content\":\"Mensaje 1\",\"created_at\":\"2026-10-29\",\"step_index\":1}\n{\"type\":\"USER_INPUT\",\"content\":\"Mensaje 2\",\"created_at\":\"2026-10-29T13:00:00\",\"step_index\":2}",
+    "cli": "{\"type\":\"user\",\"uuid\":\"u0\",\"timestamp\":\"1969-12-31T23:59:59Z\",\"message\":{\"content\":\"Mensaje 0\"}}\n{\"type\":\"user\",\"uuid\":\"u1\",\"timestamp\":\"2026-10-29\",\"message\":{\"content\":\"Mensaje 1\"}}\n{\"type\":\"user\",\"uuid\":\"u2\",\"timestamp\":\"2026-10-29T13:00:00\",\"message\":{\"content\":\"Mensaje 2\"}}",
+    "agyMessages": [
+      {
+        "id": "agy-u-0",
+        "role": "user",
+        "text": "Mensaje 0",
+        "tools": [],
+        "timestamp": -1000
+      },
+      {
+        "id": "agy-u-1",
+        "role": "user",
+        "text": "Mensaje 1",
+        "tools": [],
+        "timestamp": 1793232000000
+      },
+      {
+        "id": "agy-u-2",
+        "role": "user",
+        "text": "Mensaje 2",
+        "tools": [],
+        "timestamp": 1793289600000
+      }
+    ],
+    "cliMessages": [
+      {
+        "id": "u0",
+        "role": "user",
+        "text": "Mensaje 0",
+        "tools": [],
+        "timestamp": -1000
+      },
+      {
+        "id": "u1",
+        "role": "user",
+        "text": "Mensaje 1",
+        "tools": [],
+        "timestamp": 1793232000000
+      },
+      {
+        "id": "u2",
+        "role": "user",
+        "text": "Mensaje 2",
+        "tools": [],
+        "timestamp": 1793289600000
+      }
+    ],
+    "fallbacks": [
+      {
+        "meta": {
+          "id": "claude:missing",
+          "title": 123
+        },
+        "result": {
+          "ok": true,
+          "session": {
+            "id": "claude:missing",
+            "title": 123
+          },
+          "messages": [
+            {
+              "id": "claude:missing-fallback",
+              "role": "assistant",
+              "text": 123,
+              "tools": [],
+              "timestamp": 1793383200000
+            }
+          ]
+        }
+      },
+      {
+        "meta": {
+          "id": "claude-app:missing",
+          "surface": "app"
+        },
+        "result": {
+          "ok": true,
+          "session": {
+            "id": "claude-app:missing",
+            "surface": "app"
+          },
+          "messages": [
+            {
+              "id": "claude-app:missing-fallback",
+              "role": "assistant",
+              "text": "Conversación de Claude Desktop App: \"undefined\". Podés enviar una respuesta abajo para escribir directamente en la ventana de Claude App.",
+              "tools": [],
+              "timestamp": 1793383200000
+            }
+          ]
+        }
+      }
+    ],
+    "tools": [
+      {
+        "tool": {
+          "name": 123,
+          "input": {
+            "Path": "C:\\"
+          }
+        },
+        "result": {
+          "name": 123,
+          "detail": ""
+        }
+      },
+      {
+        "tool": {
+          "name": "read",
+          "input": {
+            "Path": "C:archivo.txt"
+          }
+        },
+        "result": {
+          "name": "read",
+          "detail": "archivo.txt"
+        }
+      }
+    ]
+  },
+  "names": [
+    "Zeta",
+    "zeta",
+    "Álfa",
+    "alfa",
+    "Beta",
+    "beta",
+    "_x",
+    "-x"
+  ],
+  "orderedProjects": [
+    "Beta",
+    "Zeta",
+    "_x",
+    "-x",
+    "alfa",
+    "Álfa"
+  ],
+  "absentError": {
+    "source": "claude",
+    "path": "fixture-paridad-fuente-ausente",
+    "code": "ENOENT",
+    "message": "ENOENT: no such file or directory, scandir '<fuente>'"
+  }
+}

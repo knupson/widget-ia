@@ -26,7 +26,7 @@ pub fn parse_counts(stdout: &str, now: i64) -> Option<Value> {
     let parsed: Value = if stdout.trim().is_empty() {
         json!([])
     } else {
-        serde_json::from_str(stdout.trim()).ok()?
+        crate::js::from_str(stdout.trim()).ok()?
     };
     let processes = parsed.as_array().cloned().unwrap_or_else(|| vec![parsed]);
     if processes.iter().any(Value::is_null) {

@@ -357,7 +357,7 @@ fn load_credential() -> Value {
         let parsed = if c.blob.is_null() || c.size == 0 {
             Value::Null
         } else {
-            serde_json::from_slice(std::slice::from_raw_parts(c.blob, c.size as usize))
+            crate::js::from_slice(std::slice::from_raw_parts(c.blob, c.size as usize))
                 .unwrap_or(Value::Null)
         };
         CredFree(ptr.cast());

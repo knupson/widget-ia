@@ -19,7 +19,7 @@ use axum::{
     http::{HeaderMap, Request, Response, StatusCode},
     Router,
 };
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use rust_embed::RustEmbed;
 use serde_json::{json, Value};
 use snapshot::{fallback, now, sanitize};
@@ -74,7 +74,7 @@ impl Core {
         let (shutdown, _) = watch::channel(false);
         let lan_exposed = !loopback(config.value["bindHost"].as_str().unwrap_or("127.0.0.1"));
         let remote = RemoteManager::default();
-        remote.configure(&config.value);
+        remote.configure(&config.effective_value());
         // __dirname del JS apunta al árbol de la aplicación, incluso con AIPULSE_HOME aparte.
         let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
@@ -123,7 +123,7 @@ impl Core {
         self.processes.stop();
         self.fullscreen.stop();
         self.remote.stop();
-        self.tunnel.stop(&self.config.value);
+        self.tunnel.stop(&self.config.effective_value());
         self.projects.stop();
         let _ = self.shutdown.send(true);
     }
@@ -216,7 +216,7 @@ fn json_response(
     let mut r = response(
         status,
         Some("application/json; charset=utf-8"),
-        value.to_string(),
+        crate::js::stringify(value),
     );
     cors(&mut r, headers.unwrap_or(&HeaderMap::new()), port);
     r
@@ -286,6 +286,20 @@ fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
 }
 
 pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
+    match std::panic::AssertUnwindSafe(dispatch_inner(state, req))
+        .catch_unwind()
+        .await
+    {
+        Ok(response) => response,
+        Err(_) => json_response(
+            500,
+            json!({"ok":false,"error":"Error interno del servidor"}),
+            None,
+            0,
+        ),
+    }
+}
+async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     let (parts, body) = req.into_parts();
     let headers = &parts.headers;
     let method = parts.method.as_str();
@@ -307,7 +321,7 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
         .map(|p| p.0.ip().to_string())
         .unwrap_or_else(|| "unknown".into());
     let mut c = state.write().await;
-    let port = c.config.value["port"].as_u64().unwrap_or(0) as u16;
+    let port = c.config.port().unwrap_or(0);
     let local = header(headers, "cf-connecting-ip").is_empty()
         && header(headers, "x-forwarded-for").is_empty()
         && allowed_host(header(headers, "host"), port)
@@ -389,7 +403,7 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
             "/api/widget/compact" => {
                 return with_cookie(snapshot::compact(
                     &c.snapshot,
-                    &c.config.value,
+                    &c.config.effective_value(),
                     c.processes.counts(),
                     time,
                 ))
@@ -547,7 +561,7 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                         port,
                     );
                 }
-                let cfg = c.config.value.clone();
+                let cfg = c.config.effective_value();
                 c.remote.configure(&cfg);
                 c.tunnel.configure(&cfg);
                 if prev["ntfyTopic"] != c.config.value["ntfyTopic"]
@@ -563,12 +577,12 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                     cb(&c.config.value, &prev);
                 }
                 c.refresh(true, now());
-                json!({"ok":true,"config":c.config.value})
+                json!({"ok":true,"config":c.config.effective_value()})
             }
             "/api/tunnel/toggle" => {
                 c.config
                     .update_config(&json!({"tunnelEnabled":truthy(&body["enabled"])}));
-                let cfg = c.config.value.clone();
+                let cfg = c.config.effective_value();
                 let status = if truthy(&body["enabled"]) {
                     c.tunnel.start(&cfg)
                 } else {
@@ -641,11 +655,10 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                 result
             }
             "/api/sessions/reply" => {
-                let mut payload = reply_payload(&c.snapshot, &body);
-                if !truthy(&payload["pid"]) && payload["isOpen"] != false {
+                if reply_needs_refresh(&c.snapshot, &body) {
                     c.refresh(false, now());
-                    payload = reply_payload(&c.snapshot, &body);
                 }
+                let payload = reply_payload(&c.snapshot, &body);
                 if let Some(id) = payload["id"].as_str() {
                     c.unread.remove(id);
                 }
@@ -654,7 +667,10 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                 let st = state.clone();
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(450)).await;
-                    st.write().await.refresh(true, now());
+                    let mut c = st.write().await;
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        c.refresh(true, now())
+                    }));
                 });
                 result
             }
@@ -727,7 +743,10 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
 }
 
 fn sse(event: &str, value: &Value) -> String {
-    format!("event: {event}\ndata: {value}\n\n")
+    format!(
+        "event: {event}\ndata: {}\n\n",
+        crate::js::stringify(value.clone())
+    )
 }
 fn static_response(path: &str, token: Option<&str>) -> Response<Body> {
     let rel = if path == "/" {
@@ -760,7 +779,8 @@ fn static_response(path: &str, token: Option<&str>) -> Response<Body> {
     {
         return response(404, None, "Not found");
     }
-    if let Some(file) = Assets::get(&normalized) {
+    let asset_name = Assets::iter().find(|name| name.eq_ignore_ascii_case(&normalized));
+    if let Some(file) = asset_name.and_then(|name| Assets::get(&name)) {
         let ext = base.rsplit('.').next().unwrap_or("");
         let mime = match ext {
             "html" => "text/html; charset=utf-8",
@@ -854,15 +874,20 @@ fn remote_command_payload(snapshot: &Value, cmd: &Value) -> Option<Value> {
     Some(target)
 }
 
-fn reply_payload(snap: &Value, body: &Value) -> Value {
+fn reply_needs_refresh(snap: &Value, body: &Value) -> bool {
+    reply_target(snap, body).is_none_or(|target| {
+        !truthy(&body["pid"]) && !truthy(&target["pid"]) && target["isOpen"] != false
+    })
+}
+fn reply_target(snap: &Value, body: &Value) -> Option<Value> {
     let raw = text(&fallback(
         &body["sessionId"],
         fallback(&body["id"], json!("")),
     ));
     let re = regex::Regex::new(r"(?i)^(claude|agy|claude-app):").unwrap();
     let raw = re.replace(&raw, "");
-    let sessions = snap["sessions"].as_array().unwrap();
-    let target = sessions
+    let sessions = snap["sessions"].as_array()?;
+    sessions
         .iter()
         .find(|s| {
             ["id", "sessionId"]
@@ -874,7 +899,14 @@ fn reply_payload(snap: &Value, body: &Value) -> Value {
                 || (!raw.is_empty() && s["sessionId"] == raw.as_ref())
         })
         .cloned()
-        .unwrap_or_else(|| json!({}));
+}
+
+fn reply_payload(snap: &Value, body: &Value) -> Value {
+    let target = reply_target(snap, body).unwrap_or_else(|| json!({}));
+    let sessions = snap["sessions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     let provider = fallback(
         &body["provider"],
         fallback(&target["provider"], json!("claude")),
@@ -911,6 +943,34 @@ fn reply_payload(snap: &Value, body: &Value) -> Value {
     v
 }
 
+async fn execute_remote_command(state: AppState, target: Value) {
+    RemoteResponder.reply(&target).await;
+    state
+        .write()
+        .await
+        .unread
+        .remove(target["id"].as_str().unwrap_or(""));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut c = state.write().await;
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.refresh(true, now())));
+}
+
+fn polling_tick(c: &mut Core, state: &AppState, time: i64) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for cmd in c.remote.take_commands() {
+            if let Some(target) = remote_command_payload(&c.snapshot, &cmd) {
+                let state = state.clone();
+                tokio::spawn(execute_remote_command(state, target));
+            }
+        }
+        let changed = c.service_events(time);
+        if changed || time - c.last_poll >= c.poll_interval() - 100 {
+            c.refresh(changed, time);
+        }
+    }))
+    .is_ok()
+}
+
 pub struct RunningServer {
     pub port: u16,
     pub already_running: bool,
@@ -930,10 +990,7 @@ pub fn handover_allowed(debug: bool, no_handover: Option<&str>) -> bool {
     !debug && no_handover != Some("1")
 }
 pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
-    let port = core.config.value["port"]
-        .as_u64()
-        .filter(|p| *p <= 65535)
-        .ok_or_else(|| anyhow::anyhow!("Puerto inválido"))? as u16;
+    let port = core.config.port()?;
     // Sólo en debug: en release el reemplazo final usa justamente el 19876.
     anyhow::ensure!(
         !cfg!(debug_assertions) || port != 19876,
@@ -978,7 +1035,7 @@ pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
         .and_then(|l| l.local_addr().ok())
         .map(|a| a.port())
         .unwrap_or(port);
-    core.config.value["port"] = json!(actual_port);
+    core.config.set_runtime_port(actual_port);
     let shutdown = core.shutdown.clone();
     let state = Arc::new(RwLock::new(core));
     if let Some(listener) = listener {
@@ -988,7 +1045,7 @@ pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
             c.refresh(false, now());
             c.remote.start();
             if truthy(&c.config.value["tunnelEnabled"]) {
-                let cfg = c.config.value.clone();
+                let cfg = c.config.effective_value();
                 c.tunnel.start(&cfg);
             }
         }
@@ -1012,20 +1069,7 @@ pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
             loop {
                 tokio::select! {_=rx.changed()=>break,_=interval.tick()=>{
                     let mut c=st.write().await;
-                    for cmd in c.remote.take_commands() {
-                        if let Some(target)=remote_command_payload(&c.snapshot,&cmd) {
-                            let command_state=st.clone();
-                            tokio::spawn(async move {
-                                RemoteResponder.reply(&target).await;
-                                command_state.write().await.unread.remove(target["id"].as_str().unwrap_or(""));
-                                tokio::time::sleep(Duration::from_millis(500)).await;
-                                command_state.write().await.refresh(true,now());
-                            });
-                        }
-                    }
-                    let changed=c.service_events(now());
-                    let interval=c.poll_interval();
-                    let time=now();if changed || time-c.last_poll>=interval-100 {c.refresh(changed,time);}
+                    polling_tick(&mut c, &st, now());
                 }}
             }
         });

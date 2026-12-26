@@ -1,6 +1,182 @@
 use super::*;
 use crate::collectors::CollectedData;
 
+#[tokio::test]
+async fn task8_mobile_base_never_reuses_the_pairing_url() {
+    let (_dir, state) = fixture();
+    let mut c = state.write().await;
+    c.snapshot =
+        json!({"mobileAccess":{"activeAppUrl":"https://public.test/?mode=web&token=secreto"}});
+    assert_eq!(c.mobile_base_url(), "");
+    let ips = vec![
+        json!({"address":"192.0.2.10"}),
+        json!({"address":"192.0.2.11"}),
+    ];
+    assert_eq!(
+        snapshot::mobile_base_url("https://public.test", false, &ips, 19877),
+        "https://public.test"
+    );
+    assert_eq!(
+        snapshot::mobile_base_url("", true, &ips, 19877),
+        "http://192.0.2.10:19877"
+    );
+    assert_eq!(snapshot::mobile_base_url("", false, &ips, 19877), "");
+    assert_eq!(snapshot::mobile_base_url("", true, &[], 19877), "");
+}
+
+#[tokio::test]
+async fn task8_reply_refresh_precedes_pid_fallback() {
+    let (_dir, state) = fixture();
+    let mut c = state.write().await;
+    let other = json!({"id":"claude:otra","sessionId":"otra","provider":"claude","pid":99,"isOpen":true,"state":"waiting_input"});
+    let wanted = json!({"id":"claude:nueva","sessionId":"nueva","provider":"claude","isOpen":true});
+    c.snapshot = json!({"sessions":[other,wanted]});
+    let body = json!({"id":"claude:nueva","text":"hola"});
+    assert_eq!(reply_payload(&c.snapshot, &body)["pid"], 99);
+    assert!(reply_needs_refresh(&c.snapshot, &body));
+    assert!(reply_needs_refresh(
+        &c.snapshot,
+        &json!({"id":"no-existe","pid":42})
+    ));
+    assert!(!reply_needs_refresh(
+        &c.snapshot,
+        &json!({"id":"claude:nueva","pid":42})
+    ));
+    c.snapshot["sessions"][1]["isOpen"] = json!(false);
+    assert!(!reply_needs_refresh(&c.snapshot, &body));
+    c.snapshot["sessions"][1]["isOpen"] = json!(true);
+    c.claude = Box::new(Fixed(CollectedData {
+        sessions: vec![
+            json!({"id":"claude:nueva","sessionId":"nueva","provider":"claude","pid":42,"isOpen":true}),
+        ],
+        ..Default::default()
+    }));
+    drop(c);
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/sessions/reply",
+            false,
+            &[],
+            body.to_string()
+        )
+        .await
+        .status(),
+        200
+    );
+    let c = state.read().await;
+    assert_eq!(reply_payload(&c.snapshot, &body)["pid"], 42);
+}
+
+#[tokio::test]
+async fn task8_json_sse_and_visible_numbers_match_javascript() {
+    let (_dir, state) = fixture();
+    let mut c = state.write().await;
+    let reset = json!({"fromPct":97.0,"toPct":7.0,"savedPct":90.0,"isBonus":true});
+    let a = c.reset_alert(&reset, now());
+    assert_eq!(a["title"], "Bajó de 97% a 7% (-90%)");
+    let snap = json!({"planQuota":{"fiveHourPct":26.0,"lastReset":reset},"sessions":[]});
+    let compact = snapshot::compact(&snap, &json!({"port":"19877"}), json!({}), now());
+    assert_eq!(
+        compact["quotas"]["claudeResetMsg"],
+        "🎁 ¡Bonus Claude! Cuota semanal bajó de 97% a 7% (-90%)"
+    );
+    drop(c);
+    let output = json_response(
+        200,
+        json!({"tokens":{"input":26.0,"effective":26.5},"turns":1.0,"context":[100.0]}),
+        None,
+        0,
+    );
+    let bytes = to_bytes(output.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(
+        std::str::from_utf8(&bytes).unwrap(),
+        r#"{"tokens":{"input":26,"effective":26.5},"turns":1,"context":[100]}"#
+    );
+    assert_eq!(
+        sse("state", &json!({"pct":26.0})),
+        "event: state\ndata: {\"pct\":26}\n\n"
+    );
+}
+
+struct PanicOnce(std::sync::atomic::AtomicBool);
+impl Collector for PanicOnce {
+    fn collect(&self, _: &Value, _: &Value, _: i64) -> CollectedData {
+        assert!(
+            !self.0.swap(false, std::sync::atomic::Ordering::SeqCst),
+            "fallo simulado"
+        );
+        CollectedData::default()
+    }
+}
+#[tokio::test]
+async fn task8_panics_return_500_and_do_not_kill_polling() {
+    let (_dir, state) = fixture();
+    state.write().await.claude = Box::new(PanicOnce(std::sync::atomic::AtomicBool::new(true)));
+    assert_eq!(
+        request(&state, "GET", "/api/state", false, &[], "")
+            .await
+            .status(),
+        500
+    );
+    assert_eq!(
+        request(&state, "GET", "/api/state", false, &[], "")
+            .await
+            .status(),
+        200
+    );
+    let mut c = state.write().await;
+    c.claude = Box::new(PanicOnce(std::sync::atomic::AtomicBool::new(true)));
+    let time = now() + 20000;
+    assert!(!polling_tick(&mut c, &state, time));
+    assert!(polling_tick(&mut c, &state, time + 20000));
+    assert_eq!(c.snapshot["timestamp"], time + 20000);
+}
+
+#[tokio::test]
+async fn task8_remote_command_releases_lock_and_forces_hidden_broadcast() {
+    let (_dir, state) = fixture();
+    let mut c = state.write().await;
+    c.refresh(false, now());
+    c.is_renderer_visible = Some(Arc::new(|| false));
+    c.unread.insert("claude:x".into(), now());
+    let mut events = c.events.subscribe();
+    drop(c);
+    let task = tokio::spawn(execute_remote_command(
+        state.clone(),
+        json!({"id":"claude:x","text":"hola"}),
+    ));
+    tokio::task::yield_now().await;
+    assert!(state.try_write().is_ok());
+    let (event, _) = tokio::time::timeout(Duration::from_secs(2), events.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(event, "state");
+    task.await.unwrap();
+    assert!(!state.read().await.unread.contains_key("claude:x"));
+}
+
+#[tokio::test]
+async fn task8_static_lookup_is_case_insensitive() {
+    for (a, b) in [
+        ("/INDEX.HTML", "/index.html"),
+        ("/StYlEs.CsS", "/styles.css"),
+        ("/ICON.SVG", "/icon.svg"),
+    ] {
+        let upper = static_response(a, None);
+        let lower = static_response(b, None);
+        assert_eq!(upper.status(), 200);
+        assert_eq!(upper.headers(), lower.headers());
+        assert_eq!(
+            to_bytes(upper.into_body(), usize::MAX).await.unwrap(),
+            to_bytes(lower.into_body(), usize::MAX).await.unwrap()
+        );
+    }
+    assert_eq!(static_response("/CONFIG.JSON", None).status(), 404);
+}
+
 fn fixture() -> (tempfile::TempDir, AppState) {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = Config::load_at(
@@ -762,7 +938,7 @@ async fn ephemeral_listener_and_busy_port_without_handover() {
     assert_ne!(running.port, 19876);
     assert!(!running.already_running);
     let mut cfg = cfg;
-    cfg.value["port"] = json!(running.port);
+    cfg.set_runtime_port(running.port);
     let second = start(isolated_core(cfg)).await.unwrap();
     assert!(second.already_running);
     running.state.write().await.stop();

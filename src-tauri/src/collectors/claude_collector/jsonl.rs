@@ -67,7 +67,7 @@ pub(super) fn parse(path: &Path, cache: &mut HashMap<PathBuf, JsonlCache>) -> Op
             .split('\n')
             .enumerate()
         {
-            let Ok(e) = serde_json::from_str::<Value>(line.trim()) else {
+            let Ok(e) = crate::js::from_str::<Value>(line.trim()) else {
                 continue;
             };
             let d = &mut c.data;

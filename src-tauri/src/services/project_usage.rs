@@ -1,3 +1,4 @@
+use super::ordered_map::OrderedMap;
 use crate::config::{number, truthy};
 use chrono::{Local, TimeZone, Timelike};
 use once_cell::sync::Lazy;
@@ -11,7 +12,7 @@ use std::{
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, Ordering as AtomicOrdering},
+        atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering},
         Arc, Condvar, Mutex,
     },
     time::{Duration as StdDuration, UNIX_EPOCH},
@@ -30,7 +31,7 @@ pub const FILE_HEAD_HASH_BYTES: usize = 128;
 pub const PRICES_AS_OF: &str = "2026-10-30";
 
 static EMPTY_TEMPLATE: Lazy<Value> = Lazy::new(|| {
-    serde_json::from_str(include_str!("project_usage_empty.json")).expect("valid empty template")
+    crate::js::from_str(include_str!("project_usage_empty.json")).expect("valid empty template")
 });
 
 pub fn default_model_prices() -> Value {
@@ -53,24 +54,24 @@ fn js_num(val: f64) -> Value {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tokens {
-    pub input: i64,
-    pub output: i64,
+    pub input: f64,
+    pub output: f64,
     #[serde(rename = "cacheRead")]
-    pub cache_read: i64,
+    pub cache_read: f64,
     #[serde(rename = "cacheWrite")]
-    pub cache_write: i64,
+    pub cache_write: f64,
     #[serde(rename = "cacheWrite5m")]
-    pub cache_write5m: i64,
+    pub cache_write5m: f64,
     #[serde(rename = "cacheWrite1h")]
-    pub cache_write1h: i64,
-    pub total: i64,
+    pub cache_write1h: f64,
+    pub total: f64,
 }
 
 impl Tokens {
     pub fn to_value(self) -> Value {
-        json!({
+        let mut value = json!({
             "input": self.input,
             "output": self.output,
             "cacheRead": self.cache_read,
@@ -78,7 +79,9 @@ impl Tokens {
             "cacheWrite5m": self.cache_write5m,
             "cacheWrite1h": self.cache_write1h,
             "total": self.total,
-        })
+        });
+        crate::js::normalize(&mut value);
+        value
     }
 }
 
@@ -86,20 +89,16 @@ pub fn empty_tokens() -> Tokens {
     Tokens::default()
 }
 
-pub fn resolve_cache_write_breakdown_value(src: &Value) -> (i64, i64, i64) {
+pub fn resolve_cache_write_breakdown_value(src: &Value) -> (f64, f64, f64) {
     if !src.is_object() {
-        return (0, 0, 0);
+        return (0.0, 0.0, 0.0);
     }
-    let raw_write = number(&src["cacheWrite"]).unwrap_or(0.0).max(0.0) as i64;
-    let write_1h = number(&src["cacheWrite1h"]).unwrap_or(0.0).max(0.0) as i64;
-    let explicit_5m = src
-        .get("cacheWrite5m")
-        .filter(|v| !v.is_null())
-        .and_then(number)
-        .map(|n| n.max(0.0) as i64);
+    let raw_write = number(&src["cacheWrite"]).unwrap_or(0.0).max(0.0);
+    let write_1h = number(&src["cacheWrite1h"]).unwrap_or(0.0).max(0.0);
+    let explicit_5m = src.get("cacheWrite5m").and_then(number).map(|n| n.max(0.0));
     let write_5m = match explicit_5m {
-        Some(e5) => e5 + (raw_write - (e5 + write_1h)).max(0),
-        None => (raw_write - write_1h).max(0),
+        Some(e5) => e5 + (raw_write - (e5 + write_1h)).max(0.0),
+        None => (raw_write - write_1h).max(0.0),
     };
     let cache_write = raw_write.max(write_5m + write_1h);
     (write_5m, write_1h, cache_write)
@@ -117,33 +116,33 @@ pub fn add_tokens_from_value(target: &mut Tokens, src: &Value, sign: i64) {
     if !src.is_object() {
         return;
     }
-    let input = (number(&src["input"]).unwrap_or(0.0) as i64) * sign;
-    let output = (number(&src["output"]).unwrap_or(0.0) as i64) * sign;
-    let cache_read = (number(&src["cacheRead"]).unwrap_or(0.0) as i64) * sign;
+    let input = (number(&src["input"]).unwrap_or(0.0)) * sign as f64;
+    let output = (number(&src["output"]).unwrap_or(0.0)) * sign as f64;
+    let cache_read = (number(&src["cacheRead"]).unwrap_or(0.0)) * sign as f64;
     let (write_5m, write_1h, cache_write) = resolve_cache_write_breakdown_value(src);
 
-    target.input = (target.input + input).max(0);
-    target.output = (target.output + output).max(0);
-    target.cache_read = (target.cache_read + cache_read).max(0);
-    target.cache_write = (target.cache_write + cache_write * sign).max(0);
-    target.cache_write5m = (target.cache_write5m + write_5m * sign).max(0);
-    target.cache_write1h = (target.cache_write1h + write_1h * sign).max(0);
+    target.input = (target.input + input).max(0.0);
+    target.output = (target.output + output).max(0.0);
+    target.cache_read = (target.cache_read + cache_read).max(0.0);
+    target.cache_write = (target.cache_write + cache_write * sign as f64).max(0.0);
+    target.cache_write5m = (target.cache_write5m + write_5m * sign as f64).max(0.0);
+    target.cache_write1h = (target.cache_write1h + write_1h * sign as f64).max(0.0);
     target.total = target.input + target.output + target.cache_read + target.cache_write;
 }
 
 pub fn add_tokens(target: &mut Tokens, src: &Tokens, sign: i64) {
-    let raw_write = src.cache_write.max(0);
-    let write_1h = src.cache_write1h.max(0);
-    let e5 = src.cache_write5m.max(0);
-    let write_5m = e5 + (raw_write - (e5 + write_1h)).max(0);
+    let raw_write = src.cache_write.max(0.0);
+    let write_1h = src.cache_write1h.max(0.0);
+    let e5 = src.cache_write5m.max(0.0);
+    let write_5m = e5 + (raw_write - (e5 + write_1h)).max(0.0);
     let cache_write = raw_write.max(write_5m + write_1h);
 
-    target.input = (target.input + src.input * sign).max(0);
-    target.output = (target.output + src.output * sign).max(0);
-    target.cache_read = (target.cache_read + src.cache_read * sign).max(0);
-    target.cache_write = (target.cache_write + cache_write * sign).max(0);
-    target.cache_write5m = (target.cache_write5m + write_5m * sign).max(0);
-    target.cache_write1h = (target.cache_write1h + write_1h * sign).max(0);
+    target.input = (target.input + src.input * sign as f64).max(0.0);
+    target.output = (target.output + src.output * sign as f64).max(0.0);
+    target.cache_read = (target.cache_read + src.cache_read * sign as f64).max(0.0);
+    target.cache_write = (target.cache_write + cache_write * sign as f64).max(0.0);
+    target.cache_write5m = (target.cache_write5m + write_5m * sign as f64).max(0.0);
+    target.cache_write1h = (target.cache_write1h + write_1h * sign as f64).max(0.0);
     target.total = target.input + target.output + target.cache_read + target.cache_write;
 }
 
@@ -280,14 +279,14 @@ pub fn estimate_model_cost_usd(
     let cache_read = number(&tokens["cacheRead"]).unwrap_or(0.0).max(0.0);
     let (write_5m, write_1h, _) = resolve_cache_write_breakdown_value(tokens);
 
-    let rate_5m = if rates.get("cacheWrite5m").is_some_and(|v| !v.is_null()) {
+    let rate_5m = if rates.get("cacheWrite5m").is_some() {
         number(&rates["cacheWrite5m"]).unwrap_or(0.0)
     } else {
         number(&rates["cacheWrite"]).unwrap_or(0.0)
     };
-    let rate_1h = if rates.get("cacheWrite1h").is_some_and(|v| !v.is_null()) {
+    let rate_1h = if rates.get("cacheWrite1h").is_some() {
         number(&rates["cacheWrite1h"]).unwrap_or(0.0)
-    } else if rates.get("cacheWrite").is_some_and(|v| !v.is_null()) {
+    } else if rates.get("cacheWrite").is_some() {
         number(&rates["cacheWrite"]).unwrap_or(0.0) * 1.6
     } else {
         0.0
@@ -307,7 +306,7 @@ pub struct ByModelCostSummary {
     pub estimated_cost_usd: Option<f64>,
     pub known_cost_usd: f64,
     pub cost_partial: bool,
-    pub unpriced_tokens: i64,
+    pub unpriced_tokens: f64,
     pub unpriced_models: Vec<String>,
 }
 
@@ -317,14 +316,14 @@ pub fn estimate_by_model_cost_usd(by_model: &Value, price_table: &Value) -> ByMo
             estimated_cost_usd: Some(0.0),
             known_cost_usd: 0.0,
             cost_partial: false,
-            unpriced_tokens: 0,
+            unpriced_tokens: 0.0,
             unpriced_models: Vec::new(),
         };
     };
 
     let mut total_cost = 0.0;
     let mut priced_count = 0usize;
-    let mut unpriced_tokens = 0i64;
+    let mut unpriced_tokens = 0.0;
     let mut unpriced_models = Vec::new();
 
     for (model_name, info) in map {
@@ -334,8 +333,8 @@ pub fn estimate_by_model_cost_usd(by_model: &Value, price_table: &Value) -> ByMo
             info
         };
         let provider = info.get("provider").and_then(Value::as_str).unwrap_or("");
-        let total = number(&tokens["total"]).unwrap_or(0.0) as i64;
-        if !tokens.is_object() || total <= 0 {
+        let total = number(&tokens["total"]).unwrap_or(0.0);
+        if !tokens.is_object() || total <= 0.0 {
             continue;
         }
         match estimate_model_cost_usd(tokens, model_name, provider, price_table) {
@@ -390,10 +389,7 @@ pub fn normalize_path_key(p: &str) -> String {
     if p.is_empty() {
         return String::new();
     }
-    let cleaned = p
-        .trim()
-        .trim_end_matches(['/', '\\'])
-        .replace('\\', "/");
+    let cleaned = p.trim().trim_end_matches(['/', '\\']).replace('\\', "/");
     if cfg!(windows) {
         cleaned.to_lowercase()
     } else {
@@ -413,26 +409,26 @@ pub struct SeenClaudeEntry {
 #[derive(Clone, Debug)]
 pub struct DailyFileData {
     pub tokens: Tokens,
-    pub by_hour: [i64; 24],
-    pub by_model: BTreeMap<String, Tokens>,
+    pub by_hour: [f64; 24],
+    pub by_model: OrderedMap<Tokens>,
 }
 
 impl Default for DailyFileData {
     fn default() -> Self {
         Self {
             tokens: empty_tokens(),
-            by_hour: [0; 24],
-            by_model: BTreeMap::new(),
+            by_hour: [0.0; 24],
+            by_model: OrderedMap::new(),
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CodexPrevTotals {
-    pub input: i64,
-    pub cache: i64,
-    pub output: i64,
-    pub total: i64,
+    pub input: f64,
+    pub cache: f64,
+    pub output: f64,
+    pub total: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -444,7 +440,7 @@ pub struct FileState {
     pub model: String,
     pub last_seen_ms: i64,
     pub has_usage: bool,
-    pub daily: BTreeMap<String, DailyFileData>,
+    pub daily: OrderedMap<DailyFileData>,
     pub seen_order: VecDeque<String>,
     pub seen_entries: HashMap<String, SeenClaudeEntry>,
     pub next_group_id: u64,
@@ -461,7 +457,7 @@ impl FileState {
             model: String::new(),
             last_seen_ms: 0,
             has_usage: false,
-            daily: BTreeMap::new(),
+            daily: OrderedMap::new(),
             seen_order: VecDeque::new(),
             seen_entries: HashMap::new(),
             next_group_id: 1,
@@ -478,7 +474,7 @@ impl FileState {
             model: "codex".to_string(),
             last_seen_ms: 0,
             has_usage: false,
-            daily: BTreeMap::new(),
+            daily: OrderedMap::new(),
             seen_order: VecDeque::new(),
             seen_entries: HashMap::new(),
             next_group_id: 1,
@@ -509,21 +505,14 @@ fn remember_seen_claude_entry(state: &mut FileState, keys: &[String], mut value:
 }
 
 fn parse_iso_timestamp_ms(s: &str) -> Option<i64> {
-    let trimmed = s.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    chrono::DateTime::parse_from_rfc3339(trimmed)
-        .ok()
-        .map(|dt| dt.timestamp_millis())
-        .filter(|&ts| ts > 0)
+    crate::js::date_parse(s).filter(|&ts| ts > 0)
 }
 
 pub fn process_claude_jsonl_line(state: &mut FileState, line: &str) -> bool {
     if !line.starts_with('{') {
         return false;
     }
-    let Ok(entry) = serde_json::from_str::<Value>(line) else {
+    let Ok(entry) = crate::js::from_str::<Value>(line) else {
         return false;
     };
     if !entry.is_object() {
@@ -575,29 +564,28 @@ pub fn process_claude_jsonl_line(state: &mut FileState, line: &str) -> bool {
     let cc = u.get("cache_creation").filter(|v| v.is_object());
     let raw_total_write = number(&u["cache_creation_input_tokens"])
         .unwrap_or(0.0)
-        .max(0.0) as i64;
+        .max(0.0);
     let write_1h = cc
         .and_then(|c| number(&c["ephemeral_1h_input_tokens"]))
         .unwrap_or(0.0)
-        .max(0.0) as i64;
+        .max(0.0);
     let explicit_5m = cc
         .and_then(|c| c.get("ephemeral_5m_input_tokens"))
-        .filter(|v| !v.is_null())
         .and_then(number)
-        .map(|n| n.max(0.0) as i64);
+        .map(|n| n.max(0.0));
     let write_5m = match explicit_5m {
-        Some(e5) => e5 + (raw_total_write - (e5 + write_1h)).max(0),
-        None => (raw_total_write - write_1h).max(0),
+        Some(e5) => e5 + (raw_total_write - (e5 + write_1h)).max(0.0),
+        None => (raw_total_write - write_1h).max(0.0),
     };
     let cache_write = raw_total_write.max(write_5m + write_1h);
 
-    let input = number(&u["input_tokens"]).unwrap_or(0.0).max(0.0) as i64;
-    let output = number(&u["output_tokens"]).unwrap_or(0.0).max(0.0) as i64;
+    let input = number(&u["input_tokens"]).unwrap_or(0.0).max(0.0);
+    let output = number(&u["output_tokens"]).unwrap_or(0.0).max(0.0);
     let cache_read = number(&u["cache_read_input_tokens"])
         .unwrap_or(0.0)
-        .max(0.0) as i64;
+        .max(0.0);
     let total = input + output + cache_write + cache_read;
-    if total <= 0 {
+    if total <= 0.0 {
         return true;
     }
 
@@ -645,7 +633,7 @@ pub fn process_claude_jsonl_line(state: &mut FileState, line: &str) -> bool {
                 add_tokens(&mut prev_day.tokens, &prev.tok, -1);
                 if prev.hour < 24 {
                     prev_day.by_hour[prev.hour] =
-                        (prev_day.by_hour[prev.hour] - prev.tok.total).max(0);
+                        (prev_day.by_hour[prev.hour] - prev.tok.total).max(0.0);
                 }
                 if let Some(prev_model_tok) = prev_day.by_model.get_mut(&prev.model) {
                     add_tokens(prev_model_tok, &prev.tok, -1);
@@ -687,7 +675,7 @@ pub fn process_codex_jsonl_line(state: &mut FileState, line: &str) -> bool {
     if !line.starts_with('{') {
         return false;
     }
-    let Ok(ev) = serde_json::from_str::<Value>(line) else {
+    let Ok(ev) = crate::js::from_str::<Value>(line) else {
         return false;
     };
     if !ev.is_object() {
@@ -733,28 +721,28 @@ pub fn process_codex_jsonl_line(state: &mut FileState, line: &str) -> bool {
         };
 
         let current = CodexPrevTotals {
-            input: number(&usage["input_tokens"]).unwrap_or(0.0).max(0.0) as i64,
+            input: number(&usage["input_tokens"]).unwrap_or(0.0).max(0.0),
             cache: number(&usage["cached_input_tokens"])
                 .unwrap_or(0.0)
-                .max(0.0) as i64,
-            output: number(&usage["output_tokens"]).unwrap_or(0.0).max(0.0) as i64,
-            total: number(&usage["total_tokens"]).unwrap_or(0.0).max(0.0) as i64,
+                .max(0.0),
+            output: number(&usage["output_tokens"]).unwrap_or(0.0).max(0.0),
+            total: number(&usage["total_tokens"]).unwrap_or(0.0).max(0.0),
         };
-        let delta_input = (current.input - state.previous.input).max(0);
-        let delta_cache = (current.cache - state.previous.cache).max(0);
-        let delta_output = (current.output - state.previous.output).max(0);
-        let delta_total = (current.total - state.previous.total).max(0);
+        let delta_input = (current.input - state.previous.input).max(0.0);
+        let delta_cache = (current.cache - state.previous.cache).max(0.0);
+        let delta_output = (current.output - state.previous.output).max(0.0);
+        let delta_total = (current.total - state.previous.total).max(0.0);
         state.previous = current;
 
-        if delta_total <= 0 {
+        if delta_total <= 0.0 {
             return true;
         }
 
-        let input = (delta_input - delta_cache).max(0);
+        let input = (delta_input - delta_cache).max(0.0);
         let output = delta_output;
         let cache_read = delta_cache;
         let total = input + output + cache_read;
-        if total <= 0 {
+        if total <= 0.0 {
             return true;
         }
 
@@ -762,9 +750,9 @@ pub fn process_codex_jsonl_line(state: &mut FileState, line: &str) -> bool {
             input,
             output,
             cache_read,
-            cache_write: 0,
-            cache_write5m: 0,
-            cache_write1h: 0,
+            cache_write: 0.0,
+            cache_write5m: 0.0,
+            cache_write1h: 0.0,
             total,
         };
 
@@ -1048,7 +1036,7 @@ pub fn aggregate_usage_records(
 
     struct DayAgg {
         tokens: Tokens,
-        by_hour: [i64; 24],
+        by_hour: [f64; 24],
     }
 
     struct ProjAgg {
@@ -1056,7 +1044,7 @@ pub fn aggregate_usage_records(
         path: String,
         providers: Vec<String>,
         tokens: Tokens,
-        by_model: BTreeMap<String, (String, Tokens)>,
+        by_model: OrderedMap<(String, Tokens)>,
         sessions: i64,
         last_seen_ms: i64,
     }
@@ -1065,7 +1053,7 @@ pub fn aggregate_usage_records(
     let mut projects_order: Vec<String> = Vec::new();
     let mut projects_map: HashMap<String, ProjAgg> = HashMap::new();
     let mut totals = empty_tokens();
-    let mut total_by_model: BTreeMap<String, (String, Tokens)> = BTreeMap::new();
+    let mut total_by_model: OrderedMap<(String, Tokens)> = OrderedMap::new();
 
     for rec in records {
         if !truthy(&rec["hasUsage"]) {
@@ -1113,7 +1101,7 @@ pub fn aggregate_usage_records(
                 continue;
             }
             let day_tok = sanitize_tokens(&day_data["tokens"]);
-            if day_tok.total <= 0 {
+            if day_tok.total <= 0.0 {
                 continue;
             }
 
@@ -1121,16 +1109,12 @@ pub fn aggregate_usage_records(
 
             let day_agg = daily_map.entry(day_key.clone()).or_insert_with(|| DayAgg {
                 tokens: empty_tokens(),
-                by_hour: [0; 24],
+                by_hour: [0.0; 24],
             });
             add_tokens(&mut day_agg.tokens, &day_tok, 1);
             if let Some(arr) = day_data.get("byHour").and_then(Value::as_array) {
                 for h in 0..24 {
-                    day_agg.by_hour[h] += arr
-                        .get(h)
-                        .and_then(number)
-                        .map(|n| n as i64)
-                        .unwrap_or(0);
+                    day_agg.by_hour[h] += arr.get(h).and_then(number).unwrap_or(0.0);
                 }
             }
 
@@ -1143,7 +1127,7 @@ pub fn aggregate_usage_records(
                         path: canonical_path.clone(),
                         providers: Vec::new(),
                         tokens: empty_tokens(),
-                        by_model: BTreeMap::new(),
+                        by_model: OrderedMap::new(),
                         sessions: 0,
                         last_seen_ms: 0,
                     },
@@ -1187,12 +1171,12 @@ pub fn aggregate_usage_records(
     }
 
     let mut activity_days = Vec::new();
-    let mut max_daily_tokens = 0i64;
+    let mut max_daily_tokens = 0.0;
     let mut active_days_count = 0i64;
 
     for (day_key, item) in daily_map {
         let t = item.tokens.total;
-        if t <= 0 {
+        if t <= 0.0 {
             continue;
         }
         active_days_count += 1;
@@ -1200,7 +1184,7 @@ pub fn aggregate_usage_records(
             max_daily_tokens = t;
         }
         let mut peak_hour = 0usize;
-        let mut peak_val = -1i64;
+        let mut peak_val = -1.0;
         for h in 0..24 {
             if item.by_hour[h] > peak_val {
                 peak_val = item.by_hour[h];
@@ -1227,7 +1211,7 @@ pub fn aggregate_usage_records(
         let Some(proj) = projects_map.remove(&key) else {
             continue;
         };
-        if proj.tokens.total <= 0 {
+        if proj.tokens.total <= 0.0 {
             continue;
         }
         let mut bm_json = serde_json::Map::new();
@@ -1263,9 +1247,9 @@ pub fn aggregate_usage_records(
             })
             .collect();
         models_summary.sort_by(|a, b| {
-            let bt = b["tokens"]["total"].as_i64().unwrap_or(0);
-            let at = a["tokens"]["total"].as_i64().unwrap_or(0);
-            bt.cmp(&at)
+            let bt = b["tokens"]["total"].as_f64().unwrap_or(0.0);
+            let at = a["tokens"]["total"].as_f64().unwrap_or(0.0);
+            bt.partial_cmp(&at).unwrap_or(Ordering::Equal)
         });
 
         projects.push(json!({
@@ -1285,13 +1269,13 @@ pub fn aggregate_usage_records(
     }
 
     projects.sort_by(|a, b| {
-        let bt = b["tokens"]["total"].as_i64().unwrap_or(0);
-        let at = a["tokens"]["total"].as_i64().unwrap_or(0);
-        match bt.cmp(&at) {
+        let bt = b["tokens"]["total"].as_f64().unwrap_or(0.0);
+        let at = a["tokens"]["total"].as_f64().unwrap_or(0.0);
+        match bt.partial_cmp(&at).unwrap_or(Ordering::Equal) {
             Ordering::Equal => {
                 let an = a["name"].as_str().unwrap_or("");
                 let bn = b["name"].as_str().unwrap_or("");
-                an.cmp(bn)
+                crate::js::locale_compare(an, bn)
             }
             other => other,
         }
@@ -1370,7 +1354,7 @@ pub fn reprice_usage_report(raw_report: &Value, price_table: &Value) -> Option<V
     if !raw_report.is_object() {
         return None;
     }
-    let mut total_by_model: BTreeMap<String, (String, Tokens)> = BTreeMap::new();
+    let mut total_by_model: OrderedMap<(String, Tokens)> = OrderedMap::new();
     let mut all_unpriced: BTreeSet<String> = BTreeSet::new();
     let totals_tokens = sanitize_tokens(&raw_report["totals"]["tokens"]);
 
@@ -1378,7 +1362,7 @@ pub fn reprice_usage_report(raw_report: &Value, price_table: &Value) -> Option<V
     if let Some(raw_projects) = raw_report.get("projects").and_then(Value::as_array) {
         for proj in raw_projects {
             let proj_tokens = sanitize_tokens(&proj["tokens"]);
-            let mut by_model: BTreeMap<String, (String, Tokens)> = BTreeMap::new();
+            let mut by_model: OrderedMap<(String, Tokens)> = OrderedMap::new();
             if let Some(raw_models) = proj.get("models").and_then(Value::as_array) {
                 for m in raw_models {
                     let Some(model_name) = m
@@ -1434,9 +1418,9 @@ pub fn reprice_usage_report(raw_report: &Value, price_table: &Value) -> Option<V
                 })
                 .collect();
             models_summary.sort_by(|a, b| {
-                let bt = b["tokens"]["total"].as_i64().unwrap_or(0);
-                let at = a["tokens"]["total"].as_i64().unwrap_or(0);
-                bt.cmp(&at)
+                let bt = b["tokens"]["total"].as_f64().unwrap_or(0.0);
+                let at = a["tokens"]["total"].as_f64().unwrap_or(0.0);
+                bt.partial_cmp(&at).unwrap_or(Ordering::Equal)
             });
 
             let name = proj
@@ -1454,7 +1438,7 @@ pub fn reprice_usage_report(raw_report: &Value, price_table: &Value) -> Option<V
                 .filter(|v| v.is_array())
                 .cloned()
                 .unwrap_or_else(|| json!([]));
-            let sessions = (number(&proj["sessions"]).unwrap_or(1.0) as i64).max(1);
+            let sessions = number(&proj["sessions"]).unwrap_or(1.0).max(1.0);
             let last_seen = if truthy(&proj["lastSeen"]) {
                 proj["lastSeen"].clone()
             } else {
@@ -1479,13 +1463,13 @@ pub fn reprice_usage_report(raw_report: &Value, price_table: &Value) -> Option<V
     }
 
     projects.sort_by(|a, b| {
-        let bt = b["tokens"]["total"].as_i64().unwrap_or(0);
-        let at = a["tokens"]["total"].as_i64().unwrap_or(0);
-        match bt.cmp(&at) {
+        let bt = b["tokens"]["total"].as_f64().unwrap_or(0.0);
+        let at = a["tokens"]["total"].as_f64().unwrap_or(0.0);
+        match bt.partial_cmp(&at).unwrap_or(Ordering::Equal) {
             Ordering::Equal => {
                 let an = a["name"].as_str().unwrap_or("");
                 let bn = b["name"].as_str().unwrap_or("");
-                an.cmp(bn)
+                crate::js::locale_compare(an, bn)
             }
             other => other,
         }
@@ -1505,7 +1489,7 @@ pub fn reprice_usage_report(raw_report: &Value, price_table: &Value) -> Option<V
     let now = chrono::Utc::now().timestamp_millis();
     let window_days = number(&raw_report["windowDays"])
         .map(|n| n as i64)
-        .filter(|&n| n > 0)
+        .filter(|&n| n != 0)
         .unwrap_or(SIX_MONTHS_DAYS);
     let cutoff_ms = start_of_local_day_ms(now - window_days * DAY_MS);
 
@@ -1551,8 +1535,8 @@ pub fn reprice_usage_report(raw_report: &Value, price_table: &Value) -> Option<V
     let activity = if raw_report["activity"].is_object() {
         json!({
             "days": if raw_report["activity"]["days"].is_array() { raw_report["activity"]["days"].clone() } else { json!([]) },
-            "maxDailyTokens": number(&raw_report["activity"]["maxDailyTokens"]).unwrap_or(0.0) as i64,
-            "activeDaysCount": number(&raw_report["activity"]["activeDaysCount"]).unwrap_or(0.0) as i64,
+            "maxDailyTokens": number(&raw_report["activity"]["maxDailyTokens"]).unwrap_or(0.0),
+            "activeDaysCount": number(&raw_report["activity"]["activeDaysCount"]).unwrap_or(0.0),
         })
     } else {
         json!({
@@ -1634,7 +1618,7 @@ fn read_file_meta(path: &Path, is_subagent: bool) -> std::io::Result<FileMeta> {
     })
 }
 
-fn file_ino_and_dev(path: &Path, st: &fs::Metadata) -> (u64, u64) {
+pub(crate) fn file_ino_and_dev(path: &Path, st: &fs::Metadata) -> (u64, u64) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -1669,11 +1653,30 @@ fn file_ino_and_dev(path: &Path, st: &fs::Metadata) -> (u64, u64) {
 }
 
 fn io_err_code(err: &std::io::Error, fallback: &str) -> String {
+    #[cfg(windows)]
+    match err.raw_os_error() {
+        Some(5) => return "EPERM".into(),
+        Some(267) => return "ENOTDIR".into(),
+        _ => {}
+    }
     match err.kind() {
         std::io::ErrorKind::NotFound => "ENOENT".to_string(),
         std::io::ErrorKind::PermissionDenied => "EACCES".to_string(),
         _ => fallback.to_string(),
     }
+}
+
+fn io_err_message(err: &std::io::Error, path: &Path, operation: &str) -> String {
+    let code = io_err_code(err, "IO_ERROR");
+    let message = match code.as_str() {
+        "ENOENT" => "no such file or directory",
+        "EPERM" => "operation not permitted",
+        "EACCES" => "permission denied",
+        "ENOTDIR" => "not a directory",
+        _ => return err.to_string(),
+    };
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    format!("{code}: {message}, {operation} '{}'", absolute.display())
 }
 
 fn list_claude_project_jsonl_files(
@@ -1693,7 +1696,7 @@ fn list_claude_project_jsonl_files(
                 "source": "claude",
                 "path": project_dir.to_string_lossy(),
                 "code": io_err_code(&err, "READDIR_ERROR"),
-                "message": err.to_string(),
+                "message": io_err_message(&err,project_dir,"scandir"),
             }));
             return;
         }
@@ -1725,7 +1728,7 @@ fn list_claude_project_jsonl_files(
                             "source": "claude",
                             "path": full.to_string_lossy(),
                             "code": io_err_code(&err, "STAT_ERROR"),
-                            "message": err.to_string(),
+                            "message": io_err_message(&err,&full,"stat"),
                         }));
                     }
                 }
@@ -1751,7 +1754,7 @@ fn list_codex_jsonl_files(
                 "source": "codex",
                 "path": sessions_dir.to_string_lossy(),
                 "code": io_err_code(&err, "READDIR_ERROR"),
-                "message": err.to_string(),
+                "message": io_err_message(&err,sessions_dir,"scandir"),
             }));
             return;
         }
@@ -1783,7 +1786,7 @@ fn list_codex_jsonl_files(
                             "source": "codex",
                             "path": full.to_string_lossy(),
                             "code": io_err_code(&err, "STAT_ERROR"),
-                            "message": err.to_string(),
+                            "message": io_err_message(&err,&full,"stat"),
                         }));
                     }
                 }
@@ -1861,7 +1864,7 @@ fn serialize_report_for_cache(report: &Value) -> Value {
                 "name": proj.get("name").and_then(Value::as_str).unwrap_or("sin-proyecto"),
                 "path": proj.get("path").and_then(Value::as_str).unwrap_or("sin-proyecto"),
                 "providers": if proj["providers"].is_array() { proj["providers"].clone() } else { json!([]) },
-                "sessions": (number(&proj["sessions"]).unwrap_or(1.0) as i64).max(1),
+                "sessions": number(&proj["sessions"]).unwrap_or(1.0).max(1.0),
                 "lastSeen": if truthy(&proj["lastSeen"]) { proj["lastSeen"].clone() } else { Value::Null },
                 "tokens": sanitize_tokens(&proj["tokens"]).to_value(),
                 "models": models,
@@ -1890,8 +1893,8 @@ fn serialize_report_for_cache(report: &Value) -> Value {
         "activity": if report["activity"].is_object() {
             json!({
                 "days": if report["activity"]["days"].is_array() { report["activity"]["days"].clone() } else { json!([]) },
-                "maxDailyTokens": number(&report["activity"]["maxDailyTokens"]).unwrap_or(0.0) as i64,
-                "activeDaysCount": number(&report["activity"]["activeDaysCount"]).unwrap_or(0.0) as i64,
+                "maxDailyTokens": number(&report["activity"]["maxDailyTokens"]).unwrap_or(0.0),
+                "activeDaysCount": number(&report["activity"]["activeDaysCount"]).unwrap_or(0.0),
             })
         } else {
             json!({ "days": [], "maxDailyTokens": 0, "activeDaysCount": 0 })
@@ -1908,12 +1911,12 @@ fn serialize_file_cache_entry(item: &CachedFileEntry) -> Value {
     let state = &item.state;
     let mut daily_out = serde_json::Map::new();
     for (day_key, day_data) in &state.daily {
-        if day_data.tokens.total <= 0 {
+        if day_data.tokens.total <= 0.0 {
             continue;
         }
         let mut by_model_out = serde_json::Map::new();
         for (model_name, tok) in &day_data.by_model {
-            if tok.total <= 0 {
+            if tok.total <= 0.0 {
                 continue;
             }
             by_model_out.insert(model_name.clone(), tok.to_value());
@@ -1932,10 +1935,10 @@ fn serialize_file_cache_entry(item: &CachedFileEntry) -> Value {
         json!({
             "model": if state.model.is_empty() { "codex" } else { &state.model },
             "previous": {
-                "input": state.previous.input.max(0),
-                "cache": state.previous.cache.max(0),
-                "output": state.previous.output.max(0),
-                "total": state.previous.total.max(0),
+                "input": state.previous.input.max(0.0),
+                "cache": state.previous.cache.max(0.0),
+                "output": state.previous.output.max(0.0),
+                "total": state.previous.total.max(0.0),
             }
         })
     } else {
@@ -2007,9 +2010,9 @@ fn deserialize_file_cache_entry(
     } else {
         raw_entry
     };
-    let offset_f = raw_entry.get("offset")?.as_f64()?;
-    let size_f = id.get("size")?.as_f64()?;
-    let mtime_ms = id.get("mtimeMs")?.as_f64()?;
+    let offset_f = number(raw_entry.get("offset")?)?;
+    let size_f = number(id.get("size")?)?;
+    let mtime_ms = number(id.get("mtimeMs")?)?;
     if !offset_f.is_finite()
         || offset_f < 0.0
         || !size_f.is_finite()
@@ -2063,24 +2066,24 @@ fn deserialize_file_cache_entry(
                 continue;
             }
             let tok = sanitize_tokens(&day_data["tokens"]);
-            if tok.total <= 0 {
+            if tok.total <= 0.0 {
                 continue;
             }
-            let mut by_hour = [0i64; 24];
+            let mut by_hour = [0.0; 24];
             if let Some(arr) = day_data.get("byHour").and_then(Value::as_array) {
                 for h in 0..24 {
                     by_hour[h] = arr
                         .get(h)
                         .and_then(number)
-                        .map(|n| (n as i64).max(0))
-                        .unwrap_or(0);
+                        .map(|n| n.max(0.0))
+                        .unwrap_or(0.0);
                 }
             }
-            let mut by_model = BTreeMap::new();
+            let mut by_model = OrderedMap::new();
             if let Some(bm_obj) = day_data.get("byModel").and_then(Value::as_object) {
                 for (model_name, m_tok) in bm_obj {
                     let clean_tok = sanitize_tokens(m_tok);
-                    if clean_tok.total > 0 {
+                    if clean_tok.total > 0.0 {
                         by_model.insert(model_name.clone(), clean_tok);
                     }
                 }
@@ -2109,10 +2112,10 @@ fn deserialize_file_cache_entry(
             }
             if let Some(prev) = raw_dedup.get("previous").filter(|p| p.is_object()) {
                 state.previous = CodexPrevTotals {
-                    input: number(&prev["input"]).unwrap_or(0.0).max(0.0) as i64,
-                    cache: number(&prev["cache"]).unwrap_or(0.0).max(0.0) as i64,
-                    output: number(&prev["output"]).unwrap_or(0.0).max(0.0) as i64,
-                    total: number(&prev["total"]).unwrap_or(0.0).max(0.0) as i64,
+                    input: number(&prev["input"]).unwrap_or(0.0).max(0.0),
+                    cache: number(&prev["cache"]).unwrap_or(0.0).max(0.0),
+                    output: number(&prev["output"]).unwrap_or(0.0).max(0.0),
+                    total: number(&prev["total"]).unwrap_or(0.0).max(0.0),
                 };
             }
         } else if let Some(seen_arr) = raw_dedup.get("seenEntries").and_then(Value::as_array) {
@@ -2162,7 +2165,7 @@ fn deserialize_file_cache_entry(
     let carry = raw_entry
         .get("carry")
         .and_then(Value::as_str)
-        .filter(|s| s.len() <= MAX_LINE_CARRY_BYTES)
+        .filter(|s| s.encode_utf16().count() <= MAX_LINE_CARRY_BYTES)
         .unwrap_or("")
         .to_string();
 
@@ -2214,12 +2217,8 @@ pub fn save_project_usage_cache(
         "lastReport": last_valid_report.map(serialize_report_for_cache).unwrap_or(Value::Null),
     });
     let seq = ATOMIC_TMP_SEQ.fetch_add(1, AtomicOrdering::Relaxed) + 1;
-    let tmp_path = cache_file_path.with_extension(format!(
-        "json.{}.{}.{}.tmp",
-        std::process::id(),
-        now,
-        seq
-    ));
+    let tmp_path =
+        cache_file_path.with_extension(format!("json.{}.{}.{}.tmp", std::process::id(), now, seq));
     let Ok(serialized) = serde_json::to_string(&payload) else {
         return false;
     };
@@ -2257,7 +2256,7 @@ pub fn load_project_usage_cache(
     if raw.is_empty() {
         return None;
     }
-    let parsed: Value = serde_json::from_str(&raw).ok()?;
+    let parsed: Value = crate::js::from_str(&raw).ok()?;
     if !parsed.is_object() {
         return None;
     }
@@ -2419,12 +2418,8 @@ impl IncrementalScanner {
         let Some(ref path) = self.cache_file_path else {
             return false;
         };
-        let ok = save_project_usage_cache(
-            path,
-            &self.file_cache,
-            self.last_valid_report.as_ref(),
-            now,
-        );
+        let ok =
+            save_project_usage_cache(path, &self.file_cache, self.last_valid_report.as_ref(), now);
         if ok {
             self.cache_dirty = false;
             self.last_saved_at = now;
@@ -2610,7 +2605,7 @@ impl IncrementalScanner {
                     "source": provider,
                     "path": f.file_path.to_string_lossy(),
                     "code": io_err_code(&err, "READ_ERROR"),
-                    "message": err.to_string(),
+                    "message": io_err_message(&err,&f.file_path,"open"),
                 }));
                 cached_opt.map(|c| c.record)
             }
@@ -2679,7 +2674,7 @@ impl IncrementalScanner {
                         "source": "claude",
                         "path": claude_dir.to_string_lossy(),
                         "code": io_err_code(&err, "SOURCE_UNAVAILABLE"),
-                        "message": err.to_string(),
+                        "message": io_err_message(&err,&claude_dir,"scandir"),
                     }));
                 }
             }
@@ -2707,20 +2702,13 @@ impl IncrementalScanner {
                         }
                     }
                 }
-                Ok(_) => {
-                    errors.push(json!({
-                        "source": "codex",
-                        "path": codex_dir.to_string_lossy(),
-                        "code": "SOURCE_UNAVAILABLE",
-                        "message": "Not a directory",
-                    }));
-                }
+                Ok(_) => {}
                 Err(err) => {
                     errors.push(json!({
                         "source": "codex",
                         "path": codex_dir.to_string_lossy(),
                         "code": io_err_code(&err, "SOURCE_UNAVAILABLE"),
-                        "message": err.to_string(),
+                        "message": io_err_message(&err,&codex_dir,"stat"),
                     }));
                 }
             }
@@ -2790,23 +2778,24 @@ impl IncrementalScanner {
         {
             let mut stale_report = self.last_valid_report.clone().unwrap();
             stale_report["stale"] = json!(true);
-            stale_report["lastError"] = json!(first_err_msg
-                .unwrap_or_else(|| "No se pudo leer la fuente de uso".to_string()));
+            stale_report["lastError"] = json!(
+                first_err_msg.unwrap_or_else(|| "No se pudo leer la fuente de uso".to_string())
+            );
             stale_report["coverage"] = coverage;
             return (stale_report, stats);
         }
 
         let had_previous_report = self.last_valid_report.is_some();
-        let mut report =
-            aggregate_usage_records(&records, now, SIX_MONTHS_DAYS, Some(coverage));
+        let mut report = aggregate_usage_records(&records, now, SIX_MONTHS_DAYS, Some(coverage));
 
         if status == "error" {
             report["stale"] = json!(self.last_valid_report.is_some());
-            report["lastError"] = json!(first_err_msg
-                .unwrap_or_else(|| "No se pudo leer la fuente de uso".to_string()));
+            report["lastError"] = json!(
+                first_err_msg.unwrap_or_else(|| "No se pudo leer la fuente de uso".to_string())
+            );
         } else if status == "partial" {
-            report["lastError"] = json!(first_err_msg
-                .unwrap_or_else(|| "Lectura parcial de sesiones".to_string()));
+            report["lastError"] =
+                json!(first_err_msg.unwrap_or_else(|| "Lectura parcial de sesiones".to_string()));
             self.last_valid_report = Some(report.clone());
             if !had_previous_report {
                 scan_changed_cache = true;
@@ -2885,6 +2874,7 @@ struct SharedAggregator {
     cond: Condvar,
     notify: tokio::sync::Notify,
     scanner: Mutex<Option<IncrementalScanner>>,
+    save_scheduled: AtomicBool,
 }
 
 pub struct ProjectUsage {
@@ -2953,6 +2943,7 @@ impl ProjectUsage {
             cond: Condvar::new(),
             notify: tokio::sync::Notify::new(),
             scanner: Mutex::new(None),
+            save_scheduled: AtomicBool::new(false),
         });
 
         Self { inner: shared }
@@ -2972,6 +2963,7 @@ impl ProjectUsage {
                 out["stale"] = json!(truthy(&rep["stale"]) || is_startup_stale);
                 out["computing"] = json!(st.computing || is_startup_stale);
                 out["updatedAt"] = st.last_updated_at.map(|u| json!(u)).unwrap_or(Value::Null);
+                crate::js::normalize(&mut out);
                 out
             }
         }
@@ -3019,8 +3011,29 @@ impl ProjectUsage {
                         shared.opts.save_throttle_ms,
                     )
                 });
-                scanner.scan(current_now, false)
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    scanner.scan(current_now, false)
+                }));
+                match result {
+                    Ok(result) => result,
+                    Err(_) => {
+                        let mut report = build_initial_empty_report(current_now);
+                        report["computing"] = json!(false);
+                        report["stale"] = json!(true);
+                        report["lastError"] = json!("Error interno al leer el uso por proyecto");
+                        report["coverage"] = json!({"sourcesConfigured":2,"sourcesAvailable":0,"claudeAvailable":false,"codexAvailable":false,"scannedFiles":0,"cachedFiles":0,"incrementalFiles":0,"fullReadFiles":0,"bytesRead":0,"unreadableFiles":0,"errorCount":1,"errors":[{"source":"worker","path":"","code":"WORKER_SCAN_ERROR","message":report["lastError"]}],"status":"error"});
+                        (
+                            report,
+                            ScanStats {
+                                cache_size: scanner.get_cache_size(),
+                                ..Default::default()
+                            },
+                        )
+                    }
+                }
             };
+
+            Self::schedule_cache_save(&shared, current_now);
 
             let mut st = shared.state.lock().unwrap();
             st.has_completed_live_scan = true;
@@ -3066,6 +3079,35 @@ impl ProjectUsage {
             shared.notify.notify_waiters();
             break;
         }
+    }
+
+    fn schedule_cache_save(shared: &Arc<SharedAggregator>, now: i64) {
+        let delay = {
+            let guard = shared.scanner.lock().unwrap();
+            let Some(scanner) = guard
+                .as_ref()
+                .filter(|s| s.cache_dirty && s.cache_file_path.is_some())
+            else {
+                return;
+            };
+            (scanner.save_throttle_ms - (now - scanner.last_saved_at).max(0)).max(25) as u64
+        };
+        if shared.save_scheduled.swap(true, AtomicOrdering::SeqCst) {
+            return;
+        }
+        let weak = Arc::downgrade(shared);
+        std::thread::spawn(move || {
+            std::thread::sleep(StdDuration::from_millis(delay));
+            let Some(shared) = weak.upgrade() else {
+                return;
+            };
+            if !shared.state.lock().unwrap().stopped {
+                if let Some(scanner) = shared.scanner.lock().unwrap().as_mut() {
+                    scanner.flush_cache(chrono::Utc::now().timestamp_millis());
+                }
+            }
+            shared.save_scheduled.store(false, AtomicOrdering::SeqCst);
+        });
     }
 
     pub fn report(&self, force: bool, now: i64) -> Value {
@@ -3141,6 +3183,151 @@ impl ProjectUsage {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[tokio::test]
+    async fn task8_throttled_cache_saves_without_another_scan() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("claude/proyecto");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("sesion.jsonl");
+        let cache = d.path().join("cache.json");
+        let now = chrono::Utc::now().timestamp_millis();
+        let line = json!({"type":"assistant","timestamp":chrono::Utc::now().to_rfc3339(),"cwd":"E:/proyecto","message":{"model":"claude-opus-5-5","usage":{"input_tokens":1.5}}}).to_string()+"\n";
+        fs::write(&path, &line).unwrap();
+        let agg = ProjectUsage::with_options(ProjectUsageOptions {
+            claude_projects_dir: Some(d.path().join("claude")),
+            codex_sessions_dir: None,
+            cache_file_path: Some(cache.clone()),
+            cache_ttl_ms: 0,
+            max_cached_files: 10,
+            save_throttle_ms: 50,
+        });
+        agg.refresh(false, now).await;
+        fs::write(&path, line.repeat(2)).unwrap();
+        assert_eq!(
+            agg.refresh(false, now + 1).await["totals"]["tokens"]["total"],
+            3
+        );
+        let deadline = tokio::time::Instant::now() + StdDuration::from_secs(2);
+        loop {
+            let disk: Value = serde_json::from_str(&fs::read_to_string(&cache).unwrap()).unwrap();
+            if disk["lastReport"]["totals"]["tokens"]["total"].as_f64() == Some(3.0) {
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no se ejecutó el guardado diferido"
+            );
+            tokio::time::sleep(StdDuration::from_millis(20)).await;
+        }
+        agg.stop();
+    }
+
+    #[test]
+    fn task8_cache_coercions_null_rates_and_fractional_tokens() {
+        let raw = json!({"offset":"10","identity":{"size":"10","mtimeMs":"123"},"provider":"claude","carry":"á","daily":{"2026-10-30":{"tokens":{"input":1.5},"byModel":{"z":{"input":1.5}}}}});
+        let entry = deserialize_file_cache_entry(&raw, None).unwrap();
+        assert_eq!(entry.record["daily"]["2026-10-30"]["tokens"]["total"], 1.5);
+        let saved = serialize_file_cache_entry(&entry);
+        assert_eq!(saved["carry"], "á");
+        let prices =
+            json!({"test":{"input":1,"cacheWrite":2,"cacheWrite5m":null,"cacheWrite1h":null}});
+        assert_eq!(
+            estimate_model_cost_usd(
+                &json!({"cacheWrite":100,"cacheWrite1h":30}),
+                "test",
+                "",
+                &prices
+            ),
+            Some(0.0)
+        );
+        assert_eq!(
+            resolve_cache_write_breakdown_value(
+                &json!({"cacheWrite":100,"cacheWrite1h":30,"cacheWrite5m":null})
+            ),
+            (70.0, 30.0, 100.0)
+        );
+    }
+
+    #[test]
+    fn task8_project_errors_and_localized_order_match_js() {
+        let f: Value = serde_json::from_str(include_str!("parity_reference.json")).unwrap();
+        let mut scanner = IncrementalScanner::new(
+            Some("fixture-paridad-fuente-ausente".into()),
+            None,
+            None,
+            10,
+            0,
+        );
+        let (mut report, _) = scanner.scan(f["now"].as_i64().unwrap(), false);
+        let absolute = std::path::absolute("fixture-paridad-fuente-ausente").unwrap();
+        report["coverage"]["errors"][0]["message"] = json!(report["coverage"]["errors"][0]
+            ["message"]
+            .as_str()
+            .unwrap()
+            .replace(absolute.to_str().unwrap(), "<fuente>"));
+        assert_eq!(report["coverage"]["errors"][0], f["absentError"]);
+        #[cfg(windows)]
+        {
+            let records: Vec<Value> = f["names"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|name| {
+                    let mut record = f["projects"][0]["record"].clone();
+                    record["cwd"] = json!(format!("E:/{}", name.as_str().unwrap()));
+                    record
+                })
+                .collect();
+            let report = aggregate_usage_records(&records, f["now"].as_i64().unwrap(), 183, None);
+            let names: Vec<Value> = report["projects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p["name"].clone())
+                .collect();
+            assert_eq!(json!(names), f["orderedProjects"]);
+        }
+    }
+
+    #[test]
+    fn task8_project_reference_from_original_js() {
+        let fixture: Value = serde_json::from_str(include_str!("parity_reference.json")).unwrap();
+        let now = fixture["now"].as_i64().unwrap();
+        fn same(mut actual: Value, mut expected: Value) {
+            crate::js::normalize(&mut actual);
+            crate::js::normalize(&mut expected);
+            fn check(a: &Value, b: &Value, path: String) {
+                match (a, b) {
+                    (Value::Object(a), Value::Object(b)) => {
+                        assert_eq!(a.len(), b.len(), "{path}: claves");
+                        for (k, v) in a {
+                            check(v, &b[k], format!("{path}/{k}"));
+                        }
+                    }
+                    (Value::Array(a), Value::Array(b)) => {
+                        assert_eq!(a.len(), b.len(), "{path}: elementos");
+                        for (i, (a, b)) in a.iter().zip(b).enumerate() {
+                            check(a, b, format!("{path}/{i}"));
+                        }
+                    }
+                    _ => assert_eq!(a, b, "{path}"),
+                }
+            }
+            check(&actual, &expected, String::new());
+        }
+        for case in fixture["projects"].as_array().unwrap() {
+            let record =
+                parse_claude_transcript_content(case["content"].as_str().unwrap(), false, None);
+            same(record.clone(), case["record"].clone());
+            let report = aggregate_usage_records(&[record], now, SIX_MONTHS_DAYS, None);
+            same(report.clone(), case["report"].clone());
+            same(
+                reprice_usage_report(&report, &default_model_prices()).unwrap(),
+                case["repriced"].clone(),
+            );
+        }
+    }
 
     #[test]
     fn pricing_keys_and_cost_estimates_match_js() {
@@ -3282,7 +3469,12 @@ mod tests {
         .join("\n");
 
         let parsed = parse_claude_transcript_content(&lines, false, None);
-        let day = parsed["daily"].as_object().unwrap().values().next().unwrap();
+        let day = parsed["daily"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap();
         assert_eq!(day["tokens"]["cacheWrite5m"], 1_000_000);
         assert_eq!(day["tokens"]["cacheWrite1h"], 1_000_000);
         assert_eq!(day["tokens"]["cacheWrite"], 2_000_000);
@@ -3306,7 +3498,7 @@ mod tests {
         );
         assert_eq!(all_unknown.estimated_cost_usd, None);
         assert!(!all_unknown.cost_partial);
-        assert_eq!(all_unknown.unpriced_tokens, 150_000);
+        assert_eq!(all_unknown.unpriced_tokens, 150_000.0);
         assert_eq!(all_unknown.unpriced_models, vec!["modelo-nuevo-2027"]);
 
         let mixed = estimate_by_model_cost_usd(
@@ -3325,7 +3517,7 @@ mod tests {
         assert_eq!(mixed.estimated_cost_usd, Some(3.0));
         assert_eq!(mixed.known_cost_usd, 3.0);
         assert!(mixed.cost_partial);
-        assert_eq!(mixed.unpriced_tokens, 600_000);
+        assert_eq!(mixed.unpriced_tokens, 600_000.0);
         assert_eq!(mixed.unpriced_models, vec!["gpt-futuro-x"]);
 
         let now = parse_iso_timestamp_ms("2026-10-30T18:00:00.000Z").unwrap();
@@ -3364,7 +3556,10 @@ mod tests {
         let report = aggregate_usage_records(&[rec], now, SIX_MONTHS_DAYS, None);
         assert_eq!(report["projects"].as_array().unwrap().len(), 1);
         assert_eq!(report["projects"][0]["costPartial"], true);
-        assert_eq!(report["projects"][0]["estimatedCostUsd"].as_f64(), Some(1.0));
+        assert_eq!(
+            report["projects"][0]["estimatedCostUsd"].as_f64(),
+            Some(1.0)
+        );
         assert_eq!(
             report["projects"][0]["unpricedModels"],
             json!(["claude-experimental-x"])
@@ -3583,7 +3778,10 @@ mod tests {
                 }
             })
         );
-        let mut f = fs::OpenOptions::new().append(true).open(&sess_file).unwrap();
+        let mut f = fs::OpenOptions::new()
+            .append(true)
+            .open(&sess_file)
+            .unwrap();
         f.write_all(line2.as_bytes()).unwrap();
         drop(f);
         let size2 = line2.len() as u64;
@@ -3760,7 +3958,11 @@ mod tests {
         let claude_line_2_part_a = &claude_line_2_full[..split_at];
         let claude_line_2_part_b = &claude_line_2_full[split_at..];
 
-        fs::write(&claude_file, format!("{claude_line_1}{claude_line_2_part_a}")).unwrap();
+        fs::write(
+            &claude_file,
+            format!("{claude_line_1}{claude_line_2_part_a}"),
+        )
+        .unwrap();
 
         let codex_part_1 = format!(
             "{}\n",
@@ -4032,7 +4234,9 @@ mod tests {
 
         // Archivo corrupto y versión incompatible
         fs::write(&cache_file, "{ \"version\": 1, \"files\": { broken").unwrap();
-        assert!(load_project_usage_cache(&cache_file, now, DEFAULT_MAX_CACHED_FILES, false).is_none());
+        assert!(
+            load_project_usage_cache(&cache_file, now, DEFAULT_MAX_CACHED_FILES, false).is_none()
+        );
 
         let mut scanner_corrupt = IncrementalScanner::new(
             Some(claude_dir.clone()),
@@ -4050,7 +4254,9 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(&cache_file).unwrap()).unwrap();
         mismatched["version"] = json!(CACHE_SCHEMA_VERSION + 99);
         fs::write(&cache_file, serde_json::to_string(&mismatched).unwrap()).unwrap();
-        assert!(load_project_usage_cache(&cache_file, now, DEFAULT_MAX_CACHED_FILES, false).is_none());
+        assert!(
+            load_project_usage_cache(&cache_file, now, DEFAULT_MAX_CACHED_FILES, false).is_none()
+        );
     }
 
     #[tokio::test]
@@ -4097,10 +4303,16 @@ mod tests {
         assert_eq!(first_report["computing"], false);
         assert_eq!(first_report["stale"], false);
         assert_eq!(first_report["totals"]["tokens"]["total"], 1_000_000);
-        assert_eq!(first_report["totals"]["estimatedCostUsd"].as_f64(), Some(5.0));
+        assert_eq!(
+            first_report["totals"]["estimatedCostUsd"].as_f64(),
+            Some(5.0)
+        );
         assert!(cache_file.exists());
 
-        let mut f = fs::OpenOptions::new().append(true).open(&sess_file).unwrap();
+        let mut f = fs::OpenOptions::new()
+            .append(true)
+            .open(&sess_file)
+            .unwrap();
         f.write_all(
             format!(
                 "{}\n",
@@ -4123,7 +4335,10 @@ mod tests {
 
         let second_report = agg1.refresh(false, now + 2000).await;
         assert_eq!(second_report["totals"]["tokens"]["total"], 2_000_000);
-        assert_eq!(second_report["totals"]["estimatedCostUsd"].as_f64(), Some(10.0));
+        assert_eq!(
+            second_report["totals"]["estimatedCostUsd"].as_f64(),
+            Some(10.0)
+        );
 
         let before_stop_disk: Value =
             serde_json::from_str(&fs::read_to_string(&cache_file).unwrap()).unwrap();

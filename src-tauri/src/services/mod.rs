@@ -11,3 +11,4 @@ pub mod usage_history;
 pub mod window_focuser;
 
 pub mod leveldb_wal;
+mod ordered_map;

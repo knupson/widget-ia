@@ -1,4 +1,4 @@
-use crate::config::{number, text, truthy};
+use crate::config::{text, truthy};
 use crate::services::leveldb_wal::unpack_level_db_wal;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -89,31 +89,29 @@ fn file_signature(file: &Path) -> String {
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                 .map(|d| d.as_nanos())
                 .unwrap_or(0);
-            format!("{}:{}:{}:{}", file.display(), mtime, stat.len(), btime)
+            let (ino, _) = super::project_usage::file_ino_and_dev(file, &stat);
+            format!(
+                "{}:{}:{}:{}:{}",
+                file.display(),
+                mtime,
+                stat.len(),
+                ino,
+                btime
+            )
         }
         Err(_) => format!("{}:missing", file.display()),
     }
 }
 
 fn parse_date_ms(s: &str) -> Option<i64> {
-    let trimmed = s.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(trimmed) {
-        return Some(dt.timestamp_millis());
-    }
-    if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S") {
-        return Some(dt.and_utc().timestamp_millis());
-    }
-    None
+    crate::js::date_parse(s)
 }
 
 fn timestamp_ms(v: &Value) -> i64 {
-    if v.is_null() || v.is_boolean() {
+    if v.is_null() {
         return 0;
     }
-    if let Some(n) = number(v).filter(|&n| n != 0.0) {
+    if let Some(n) = super::runtime::js_number(v).filter(|&n| n != 0.0) {
         return n as i64;
     }
     if let Some(s) = v.as_str() {
@@ -129,12 +127,14 @@ fn utf16_slice(s: &str, max_units: usize) -> String {
 }
 
 fn path_basename(p: &str) -> String {
+    #[cfg(windows)]
+    let p = if p.as_bytes().get(1) == Some(&b':') && p.as_bytes()[0].is_ascii_alphabetic() {
+        &p[2..]
+    } else {
+        p
+    };
     let trimmed = p.trim_end_matches(['/', '\\']);
-    trimmed
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .to_string()
+    trimmed.rsplit(['/', '\\']).next().unwrap_or("").to_string()
 }
 
 static USER_REQ_RE: Lazy<Regex> =
@@ -194,7 +194,7 @@ fn parse_tool_args(tc: &Value) -> Value {
         .cloned()
         .unwrap_or_else(|| json!({}));
     if let Some(s) = raw.as_str() {
-        serde_json::from_str::<Value>(s).unwrap_or_else(|_| json!({ "raw": s }))
+        crate::js::from_str::<Value>(s).unwrap_or_else(|_| json!({ "raw": s }))
     } else if raw.is_object() {
         raw
     } else {
@@ -207,8 +207,8 @@ pub fn summarize_tool_call(tc: &Value) -> Option<Value> {
         return None;
     }
     let name = pick_truthy(tc, &["name", "ToolName", "tool_name"])
-        .map(text)
-        .unwrap_or_else(|| "tool".to_string());
+        .cloned()
+        .unwrap_or_else(|| json!("tool"));
     let args = parse_tool_args(tc);
     let detail = if let Some(cmd) = pick_truthy(&args, &["CommandLine", "command"]) {
         utf16_slice(&text(cmd), 120)
@@ -360,7 +360,7 @@ impl ConversationReader {
         let start_idx = lines.len().saturating_sub(220);
 
         for (i, &line) in lines.iter().enumerate().skip(start_idx) {
-            let Ok(mut step) = serde_json::from_str::<Value>(line) else {
+            let Ok(mut step) = crate::js::from_str::<Value>(line) else {
                 continue;
             };
             if !step.is_object() {
@@ -387,7 +387,7 @@ impl ConversationReader {
                 }
                 if let Some(ref fl) = full_lines {
                     if let Some(fline) = fl.get(i) {
-                        if let Ok(full_step) = serde_json::from_str::<Value>(fline) {
+                        if let Ok(full_step) = crate::js::from_str::<Value>(fline) {
                             if truthy(&full_step["content"]) {
                                 step["content"] = full_step["content"].clone();
                             }
@@ -401,7 +401,7 @@ impl ConversationReader {
                 step["created_at"]
                     .as_str()
                     .and_then(parse_date_ms)
-                    .filter(|&t| t > 0)
+                    .filter(|&t| t != 0)
                     .unwrap_or(now)
             } else {
                 now
@@ -482,7 +482,8 @@ impl ConversationReader {
 
                 if merge_into_prev {
                     if let Some(prev) = messages.last_mut() {
-                        if let Some(prev_tools) = prev.get_mut("tools").and_then(Value::as_array_mut)
+                        if let Some(prev_tools) =
+                            prev.get_mut("tools").and_then(Value::as_array_mut)
                         {
                             prev_tools.extend(tools);
                         }
@@ -501,7 +502,11 @@ impl ConversationReader {
             }
         }
 
-        let start = messages.len().saturating_sub(limit);
+        let start = if limit == 0 {
+            0
+        } else {
+            messages.len().saturating_sub(limit)
+        };
         let result = messages[start..].to_vec();
         self.cache.lock().conversation.set(
             compact_path,
@@ -524,10 +529,7 @@ impl ConversationReader {
             return None;
         }
         let entries = fs::read_dir(&projects_root).ok()?;
-        let mut folders: Vec<PathBuf> = entries
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .collect();
+        let mut folders: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
         folders.sort();
         for folder in folders {
             let candidate = folder.join(format!("{safe_id}.jsonl"));
@@ -561,7 +563,7 @@ impl ConversationReader {
         let start_idx = lines.len().saturating_sub(260);
 
         for (i, &line) in lines.iter().enumerate().skip(start_idx) {
-            let Ok(entry) = serde_json::from_str::<Value>(line) else {
+            let Ok(entry) = crate::js::from_str::<Value>(line) else {
                 continue;
             };
             if !entry.is_object() {
@@ -572,7 +574,7 @@ impl ConversationReader {
                 entry["timestamp"]
                     .as_str()
                     .and_then(parse_date_ms)
-                    .filter(|&t| t > 0)
+                    .filter(|&t| t != 0)
                     .unwrap_or(now)
             } else {
                 now
@@ -586,9 +588,9 @@ impl ConversationReader {
                     continue;
                 }
                 let id = if truthy(&entry["uuid"]) {
-                    text(&entry["uuid"])
+                    entry["uuid"].clone()
                 } else {
-                    format!("cl-u-{i}")
+                    json!(format!("cl-u-{i}"))
                 };
                 messages.push(json!({
                     "id": id,
@@ -629,9 +631,9 @@ impl ConversationReader {
                     }
                 } else {
                     let id = if truthy(&entry["uuid"]) {
-                        text(&entry["uuid"])
+                        entry["uuid"].clone()
                     } else {
-                        format!("cl-a-{i}")
+                        json!(format!("cl-a-{i}"))
                     };
                     messages.push(json!({
                         "id": id,
@@ -644,7 +646,11 @@ impl ConversationReader {
             }
         }
 
-        let start = messages.len().saturating_sub(limit);
+        let start = if limit == 0 {
+            0
+        } else {
+            messages.len().saturating_sub(limit)
+        };
         let result = messages[start..].to_vec();
         self.cache.lock().conversation.set(
             jsonl_path,
@@ -767,13 +773,10 @@ impl ConversationReader {
                         }
                     }
                     let found = conversations.get(&clean_uuid).cloned();
-                    self.cache.lock().desktop_wal.set(
-                        log_path,
-                        CachedDesktopWal {
-                            key,
-                            conversations,
-                        },
-                    );
+                    self.cache
+                        .lock()
+                        .desktop_wal
+                        .set(log_path, CachedDesktopWal { key, conversations });
                     found
                 };
 
@@ -835,8 +838,8 @@ impl ConversationReader {
             };
             let now = now_ms();
             let ts = if truthy(&m["created_at"]) {
-                let t = timestamp_ms(&m["created_at"]);
-                if t > 0 {
+                let t = parse_date_ms(&text(&m["created_at"])).unwrap_or(0);
+                if t != 0 {
                     t
                 } else {
                     now
@@ -853,7 +856,11 @@ impl ConversationReader {
             }));
         }
 
-        let start = normalized.len().saturating_sub(limit);
+        let start = if limit == 0 {
+            0
+        } else {
+            normalized.len().saturating_sub(limit)
+        };
         normalized[start..].to_vec()
     }
 
@@ -872,8 +879,7 @@ impl ConversationReader {
         });
 
         let mut messages = if raw.starts_with("agy:")
-            || session_meta
-                .is_some_and(|s| s["provider"] == "agy" && !truthy(&s["isRemote"]))
+            || session_meta.is_some_and(|s| s["provider"] == "agy" && !truthy(&s["isRemote"]))
         {
             let conv_id = session_meta
                 .and_then(|s| s.get("sessionId").and_then(Value::as_str))
@@ -888,8 +894,7 @@ impl ConversationReader {
                 .map(str::to_string)
                 .unwrap_or_else(|| CLAUDE_APP_PREFIX_RE.replace(raw, "").to_string());
             self.read_claude_desktop_conversation(&uuid, 60)
-        } else if raw.starts_with("remote:")
-            || session_meta.is_some_and(|s| truthy(&s["isRemote"]))
+        } else if raw.starts_with("remote:") || session_meta.is_some_and(|s| truthy(&s["isRemote"]))
         {
             if let Some(meta) = session_meta.filter(|s| truthy(&s["lastMessage"])) {
                 let tools = if truthy(&meta["currentAction"]) {
@@ -923,25 +928,25 @@ impl ConversationReader {
         if messages.is_empty() {
             if let Some(meta) = session_meta {
                 let fallback_text = if truthy(&meta["lastMessage"]) {
-                    text(&meta["lastMessage"])
+                    meta["lastMessage"].clone()
                 } else if meta["surface"] == "app" {
                     let label = if truthy(&meta["title"]) {
                         text(&meta["title"])
-                    } else if truthy(&meta["sessionId"]) {
-                        text(&meta["sessionId"])
                     } else {
-                        String::new()
+                        meta.get("sessionId")
+                            .map(text)
+                            .unwrap_or_else(|| "undefined".into())
                     };
-                    format!(
+                    json!(format!(
                         "Conversación de Claude Desktop App: \"{label}\". Podés enviar una respuesta abajo para escribir directamente en la ventana de Claude App."
-                    )
+                    ))
                 } else if truthy(&meta["title"]) {
-                    text(&meta["title"])
+                    meta["title"].clone()
                 } else {
-                    String::new()
+                    json!("")
                 };
 
-                if !fallback_text.is_empty() {
+                if truthy(&fallback_text) {
                     let tools = if truthy(&meta["currentAction"]) {
                         json!([{ "name": "action", "detail": meta["currentAction"] }])
                     } else {
@@ -1001,6 +1006,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn task8_conversations_reference_from_original_js() {
+        let f: Value = serde_json::from_str(include_str!("parity_reference.json")).unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let cli_dir = d.path().join(".claude/projects/proyecto");
+        let agy_dir = d.path().join("agy/brain/test/.system_generated/logs");
+        fs::create_dir_all(&cli_dir).unwrap();
+        fs::create_dir_all(&agy_dir).unwrap();
+        fs::write(
+            cli_dir.join("test.jsonl"),
+            f["conversations"]["cli"].as_str().unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            agy_dir.join("transcript.jsonl"),
+            f["conversations"]["agy"].as_str().unwrap(),
+        )
+        .unwrap();
+        let reader = ConversationReader::at(
+            d.path().into(),
+            d.path().join("agy"),
+            d.path().join("desktop"),
+        );
+        assert_eq!(
+            json!(reader.read_agy_conversation("test", 0)),
+            f["conversations"]["agyMessages"]
+        );
+        assert_eq!(
+            json!(reader.read_claude_cli_conversation("test", 0)),
+            f["conversations"]["cliMessages"]
+        );
+        assert_eq!(timestamp_ms(&json!(true)), 1);
+        let no_pid = reader.messages(
+            "remote:x",
+            &[json!({"id":"remote:x","isRemote":true,"lastMessage":"listo"})],
+        );
+        assert!(no_pid["session"].get("pid").is_none());
+        assert_eq!(no_pid["messages"][0]["tools"], json!([]));
+        for case in f["conversations"]["fallbacks"].as_array().unwrap() {
+            let mut actual = reader.messages(
+                case["meta"]["id"].as_str().unwrap(),
+                &[case["meta"].clone()],
+            );
+            actual["messages"][0]["timestamp"] = f["now"].clone();
+            assert_eq!(actual, case["result"]);
+        }
+        #[cfg(windows)]
+        for case in f["conversations"]["tools"].as_array().unwrap() {
+            assert_eq!(summarize_tool_call(&case["tool"]).unwrap(), case["result"]);
+        }
+    }
+
+    #[test]
     fn clean_agy_user_prompt_and_summarize_tool_call_parity() {
         assert_eq!(
             clean_agy_user_prompt(&json!(
@@ -1009,7 +1066,9 @@ mod tests {
             "Hola mundo"
         );
         assert_eq!(
-            clean_agy_user_prompt(&json!("<CONTEXT_SUMMARY>viejo</CONTEXT_SUMMARY> Pedido directo")),
+            clean_agy_user_prompt(&json!(
+                "<CONTEXT_SUMMARY>viejo</CONTEXT_SUMMARY> Pedido directo"
+            )),
             "Pedido directo"
         );
         assert_eq!(clean_agy_user_prompt(&Value::Null), "");
@@ -1194,11 +1253,8 @@ mod tests {
         )
         .unwrap();
 
-        let reader = ConversationReader::at(
-            home,
-            dir.path().join("agy"),
-            dir.path().join("desktop"),
-        );
+        let reader =
+            ConversationReader::at(home, dir.path().join("agy"), dir.path().join("desktop"));
         let res = reader.messages("claude:sess-abc", &[]);
         assert_eq!(res["ok"], true);
         let msgs = res["messages"].as_array().unwrap();
@@ -1300,7 +1356,9 @@ mod tests {
             b"o\"\x04uuid\"\x04m-h1\"\x06sender\"\x05human\"\x04text\"\x0cHola Desktop{\x03",
         );
         // msg 1: assistant
-        v8_obj.extend_from_slice(b"o\"\x04uuid\"\x04m-a1\"\x06sender\"\x09assistant\"\x04text\"\x0fRespuesta lista{\x03");
+        v8_obj.extend_from_slice(
+            b"o\"\x04uuid\"\x04m-a1\"\x06sender\"\x09assistant\"\x04text\"\x0fRespuesta lista{\x03",
+        );
         v8_obj.extend_from_slice(b"$\x00\x02{\x03");
 
         // Envolver en un registro LevelDB WAL tipo 1 (Full)
@@ -1311,11 +1369,8 @@ mod tests {
 
         fs::write(idb_dir.join("000003.log"), &wal_rec).unwrap();
 
-        let reader = ConversationReader::at(
-            dir.path().join("home"),
-            dir.path().join("agy"),
-            desktop_dir,
-        );
+        let reader =
+            ConversationReader::at(dir.path().join("home"), dir.path().join("agy"), desktop_dir);
         let res = reader.messages("claude-app:uuid-123", &[]);
         assert_eq!(res["ok"], true);
         let msgs = res["messages"].as_array().unwrap();

@@ -12,11 +12,7 @@ pub fn truthy(v: &Value) -> bool {
     }
 }
 pub fn text(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Null => "null".into(),
-        _ => v.to_string(),
-    }
+    crate::services::runtime::js_string(v)
 }
 pub fn number(v: &Value) -> Option<f64> {
     let n = match v {
@@ -77,6 +73,7 @@ pub struct Config {
     pub value: Value,
     pub home: PathBuf,
     path: PathBuf,
+    runtime_port: Option<u16>,
 }
 impl Config {
     pub fn load() -> anyhow::Result<Self> {
@@ -102,7 +99,7 @@ impl Config {
         let exists = path.exists();
         let mut save = !exists;
         if let Ok(raw) = std::fs::read_to_string(&path) {
-            if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
+            if let Ok(parsed) = crate::js::from_str::<Value>(&raw) {
                 if let Some(obj) = parsed.as_object() {
                     for (k, v) in obj {
                         value[k] = v.clone();
@@ -119,16 +116,41 @@ impl Config {
                 }
             }
         }
-        let mut config = Self { value, home, path };
+        let mut config = Self {
+            value,
+            home,
+            path,
+            runtime_port: None,
+        };
         if save {
             config.save();
         }
         if let Some(port) = port {
-            config.value["port"] = json!(port
-                .parse::<u16>()
-                .map_err(|_| anyhow::anyhow!("AIPULSE_PORT inválido"))?);
+            config.runtime_port = Some(
+                port.parse::<u16>()
+                    .map_err(|_| anyhow::anyhow!("AIPULSE_PORT inválido"))?,
+            );
         }
         Ok(config)
+    }
+    pub fn port(&self) -> anyhow::Result<u16> {
+        if let Some(port) = self.runtime_port {
+            return Ok(port);
+        }
+        number(&self.value["port"])
+            .filter(|p| p.fract() == 0.0 && (0.0..=65535.0).contains(p))
+            .map(|p| p as u16)
+            .ok_or_else(|| anyhow::anyhow!("Puerto inválido"))
+    }
+    pub fn set_runtime_port(&mut self, port: u16) {
+        self.runtime_port = Some(port);
+    }
+    pub fn effective_value(&self) -> Value {
+        let mut value = self.value.clone();
+        if let Ok(port) = self.port() {
+            value["port"] = json!(port);
+        }
+        value
     }
     pub fn save(&self) {
         if let Ok(s) = serde_json::to_string_pretty(&self.value) {
@@ -213,11 +235,36 @@ impl Config {
 mod tests {
     use super::*;
     #[test]
+    fn runtime_port_does_not_reach_disk_and_numeric_strings_work() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("fixture.json");
+        std::fs::write(
+            &p,
+            r#"{"port":"32123","remoteAuthToken":"test","ntfyTopic":"test-topic"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Config::load_at(p.clone(), d.path().into(), None)
+                .unwrap()
+                .port()
+                .unwrap(),
+            32123
+        );
+        let mut c = Config::load_at(p.clone(), d.path().into(), Some("19877")).unwrap();
+        assert_eq!(c.port().unwrap(), 19877);
+        c.set_runtime_port(32124);
+        c.update_config(&json!({"opacity":0.5}));
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        assert_eq!(saved["port"], "32123");
+        assert_eq!(c.effective_value()["port"], 32124);
+        assert_eq!(text(&json!(97.0)), "97");
+    }
+    #[test]
     fn defaults_load_merge_repair_and_save() {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("fixture.json");
         let c = Config::load_at(p.clone(), d.path().into(), Some("0")).unwrap();
-        assert_eq!(c.value["port"], 0);
+        assert_eq!(c.port().unwrap(), 0);
         assert_eq!(c.value["remoteAuthToken"].as_str().unwrap().len(), 32);
         std::fs::write(
             &p,

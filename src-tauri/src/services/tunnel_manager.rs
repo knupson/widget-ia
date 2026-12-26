@@ -196,7 +196,7 @@ async fn download(root: &Path, client: &reqwest::Client) -> Result<PathBuf, Stri
         if bytes.len() > 1024 * 1024 {
             return None;
         }
-        let obj: Value = serde_json::from_slice(&bytes).ok()?;
+        let obj: Value = crate::js::from_slice(&bytes).ok()?;
         let digest = obj["assets"]
             .as_array()?
             .iter()

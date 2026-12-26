@@ -281,37 +281,50 @@ impl Core {
         self.alerts.truncate(25);
         let _ = self.events.send(("alert".into(), a.clone()));
         if let Some(cb) = &self.on_alert {
-            cb(&a, &self.config.value);
+            cb(&a, &self.config.effective_value());
         }
-        let url = self.snapshot["mobileAccess"]["activeAppUrl"]
-            .as_str()
-            .unwrap_or("");
-        self.remote.send_alert(&a, url);
+        let url = self.mobile_base_url();
+        self.remote.send_alert(&a, &url);
+    }
+    pub fn mobile_base_url(&self) -> String {
+        let tunnel = self.tunnel.status(&self.config.effective_value());
+        let public = tunnel["publicUrl"].as_str().unwrap_or("");
+        let ips = if public.is_empty() && self.lan_exposed {
+            self.remote.addresses()
+        } else {
+            vec![]
+        };
+        mobile_base_url(
+            public,
+            self.lan_exposed,
+            &ips,
+            self.config.port().unwrap_or(0),
+        )
     }
     pub fn refresh(&mut self, force: bool, now: i64) -> Value {
         self.last_poll = now;
-        self.remote.configure(&self.config.value);
-        self.tunnel.configure(&self.config.value);
+        self.remote.configure(&self.config.effective_value());
+        self.tunnel.configure(&self.config.effective_value());
         self.service_events(now);
         let agy = self
             .agy
-            .collect(&self.config.value, &self.hook_overrides, now);
+            .collect(&self.config.effective_value(), &self.hook_overrides, now);
         let claude = self
             .claude
-            .collect(&self.config.value, &self.hook_overrides, now);
+            .collect(&self.config.effective_value(), &self.hook_overrides, now);
         let codex = self
             .codex
-            .collect(&self.config.value, &self.hook_overrides, now);
+            .collect(&self.config.effective_value(), &self.hook_overrides, now);
         let mut threshold_alerts = self.thresholds.notify("claude", &claude.quota, now);
         threshold_alerts.extend(self.thresholds.notify("codex", &codex.quota, now));
         if let Some(cb) = &self.on_alert {
             for alert in threshold_alerts {
-                cb(&alert, &self.config.value);
+                cb(&alert, &self.config.effective_value());
             }
         }
         let reset = &claude.quota["lastReset"];
         if truthy(&reset["id"]) {
-            if truthy(&self.config.value["lastNotifiedResetId"])
+            if truthy(&self.config.effective_value()["lastNotifiedResetId"])
                 && self.config.value["lastNotifiedResetId"] != reset["id"]
             {
                 self.reset_alert(reset, now);
@@ -399,7 +412,7 @@ impl Core {
             .collect();
         let summary = json!({"totalOpen":open.len(),"agentsOpen":agents.len(),"agentsRunning":agents.iter().filter(|s|s["state"]=="running").count(),"mainOpen":main.len(),"waitingInput":main.iter().filter(|s|s["state"]=="waiting_input").count(),"waitingApproval":main.iter().filter(|s|s["state"]=="waiting_approval").count(),"running":main.iter().filter(|s|s["state"]=="running").count(),"remoteOpen":open.iter().filter(|s|truthy(&s["isRemote"])).count(),"unreadAlertsCount":self.unread.len(),"activeSessionTokens":open.iter().map(|s|number(&s["tokens"]["total"]).unwrap_or(0.)).sum::<f64>()});
         let analytics = analytics(&agy, &claude, &codex, &sessions, now);
-        let mut snippets = self.remote.snippets(&self.config.value);
+        let mut snippets = self.remote.snippets(&self.config.effective_value());
         let lan_ip = if self.lan_exposed {
             snippets["localIps"][0]["address"].as_str().unwrap_or("")
         } else {
@@ -407,11 +420,11 @@ impl Core {
         }
         .to_owned();
         snippets["ntfyConnected"] = json!(self.remote.ntfy_connected());
-        let tunnel = self.tunnel.status(&self.config.value);
+        let tunnel = self.tunnel.status(&self.config.effective_value());
         let lan_base = if lan_ip.is_empty() {
             String::new()
         } else {
-            format!("http://{}:{}", lan_ip, self.config.value["port"])
+            format!("http://{}:{}", lan_ip, self.config.port().unwrap_or(0))
         };
         let tunnel_base = tunnel["publicUrl"].as_str().unwrap_or("");
         let token =
@@ -447,7 +460,8 @@ impl Core {
             self.hooks_status = self.hooks.status(&self.config.home);
             self.hooks_cached_at = now;
         }
-        self.snapshot = json!({"timestamp":now,"summary":summary,"running":self.processes.counts(),"sessions":sessions,"planQuota":claude.quota,"agyQuota":agy.quota,"codexQuota":codex.quota,"analytics":analytics,"hooksStatus":self.hooks_status,"remoteSetup":snippets,"mobileAccess":mobile,"config":self.config.value,"recentAlerts":self.alerts});
+        self.snapshot = json!({"timestamp":now,"summary":summary,"running":self.processes.counts(),"sessions":sessions,"planQuota":claude.quota,"agyQuota":agy.quota,"codexQuota":codex.quota,"analytics":analytics,"hooksStatus":self.hooks_status,"remoteSetup":snippets,"mobileAccess":mobile,"config":self.config.effective_value(),"recentAlerts":self.alerts});
+        crate::js::normalize(&mut self.snapshot);
         self.history.record(&claude.quota, &codex.quota, now);
         if self.events.receiver_count() > 0
             && (self.renderer_visible() || self.events.receiver_count() > 1 || force)
@@ -461,6 +475,19 @@ impl Core {
         }
         self.snapshot.clone()
     }
+}
+
+pub(super) fn mobile_base_url(public: &str, lan_exposed: bool, ips: &[Value], port: u16) -> String {
+    if !public.is_empty() {
+        return public.to_owned();
+    }
+    if !lan_exposed {
+        return String::new();
+    }
+    ips.first()
+        .and_then(|ip| ip["address"].as_str())
+        .map(|ip| format!("http://{ip}:{port}"))
+        .unwrap_or_default()
 }
 
 pub fn compact(s: &Value, config: &Value, running: Value, now: i64) -> Value {
@@ -487,5 +514,5 @@ pub fn compact(s: &Value, config: &Value, running: Value, now: i64) -> Value {
         let mut v=json!({"providerLabel":fallback(&s["providerLabel"],json!(s["provider"].as_str().unwrap_or("").to_uppercase())),"projectName":fallback(&s["projectName"],fallback(&s["title"],json!("Consola"))),"title":fallback(&s["title"],fallback(&s["projectName"],json!(""))),"state":fallback(&s["state"],json!("idle")),"statusText":match s["state"].as_str().unwrap_or("") {"waiting_approval"=>"⚠️ Pide permiso","waiting_input"=>"💬 Lista p/ responder","running"|"working"=>"⚡ Trabajando",_=>"● En espera"},"lastMessage":text(&fallback(&s["currentAction"],fallback(&s["lastMessage"],json!("")))).chars().take(90).collect::<String>()});
         for k in ["id","provider"] {if let Some(x)=s.get(k) {v[k]=x.clone();}} v
     }).collect::<Vec<_>>();
-    json!({"ok":true,"timestamp":fallback(&s["timestamp"],json!(now)),"running":running,"lanBase":if truthy(&ma["lanIp"]) {format!("http://{}:{}",ma["lanIp"].as_str().unwrap_or(""),config["port"])} else {String::new()},"tunnelBase":fallback(&ma["tunnel"]["publicUrl"],json!("")),"summary":{"openCount":fallback(&sum["totalOpen"],json!(0)),"workingCount":fallback(&sum["running"],json!(0)),"waitingCount":fallback(&sum["waitingInput"],json!(0)),"approvalCount":fallback(&sum["waitingApproval"],json!(0))},"quotas":quotas,"sessions":sessions})
+    json!({"ok":true,"timestamp":fallback(&s["timestamp"],json!(now)),"running":running,"lanBase":if truthy(&ma["lanIp"]) {format!("http://{}:{}",ma["lanIp"].as_str().unwrap_or(""),text(&config["port"]))} else {String::new()},"tunnelBase":fallback(&ma["tunnel"]["publicUrl"],json!("")),"summary":{"openCount":fallback(&sum["totalOpen"],json!(0)),"workingCount":fallback(&sum["running"],json!(0)),"waitingCount":fallback(&sum["waitingInput"],json!(0)),"approvalCount":fallback(&sum["waitingApproval"],json!(0))},"quotas":quotas,"sessions":sessions})
 }

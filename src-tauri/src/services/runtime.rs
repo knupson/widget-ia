@@ -87,7 +87,7 @@ pub async fn powershell(
     }
 }
 pub fn read_json(path: &Path) -> Option<serde_json::Value> {
-    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    crate::js::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 // Conversión String de JavaScript para payloads externos y plantillas.
@@ -97,10 +97,7 @@ pub fn js_string(v: &serde_json::Value) -> String {
         Value::String(s) => s.clone(),
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n
-            .as_i64()
-            .map(|n| n.to_string())
-            .unwrap_or_else(|| n.as_f64().map(|n| n.to_string()).unwrap_or_default()),
+        Value::Number(n) => crate::js::number_string(n.as_f64().unwrap()),
         Value::Array(a) => a
             .iter()
             .map(|v| {

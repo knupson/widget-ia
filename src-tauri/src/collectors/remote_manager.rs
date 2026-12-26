@@ -343,7 +343,7 @@ impl RemoteManager {
             .first()
             .and_then(|i| i["address"].as_str())
             .unwrap_or("TU_IP_LOCAL");
-        let mut result: Value = serde_json::from_str(include_str!("remote_snippets.json")).unwrap();
+        let mut result: Value = crate::js::from_str(include_str!("remote_snippets.json")).unwrap();
         for v in result.as_object_mut().unwrap().values_mut() {
             if let Some(s) = v.as_str() {
                 *v = json!(s
@@ -355,7 +355,7 @@ impl RemoteManager {
         result["localIps"] = json!(ips);
         result
     }
-    fn addresses(&self) -> Vec<Value> {
+    pub(crate) fn addresses(&self) -> Vec<Value> {
         let mut inner = self.inner.lock();
         if !inner.addresses.is_empty() && now() - inner.addresses_at < 60000 {
             return inner.addresses.clone();
@@ -374,7 +374,7 @@ impl RemoteManager {
                 .args(["-NoProfile", "-NonInteractive", "-Command", query])
                 .output()
             {
-                if let Ok(Value::Array(list)) = serde_json::from_slice::<Value>(&out.stdout) {
+                if let Ok(Value::Array(list)) = crate::js::from_slice::<Value>(&out.stdout) {
                     inner.addresses = prioritize_addresses(list);
                 }
             }
@@ -426,7 +426,7 @@ impl RemoteManager {
                                     buffer.extend(chunk);
                                     while let Some(end) = buffer.iter().position(|c| *c == b'\n') {
                                         let line = buffer.drain(..=end).collect::<Vec<_>>();
-                                        if let Ok(evt) = serde_json::from_slice::<Value>(&line) {
+                                        if let Ok(evt) = crate::js::from_slice::<Value>(&line) {
                                             process_ntfy(
                                                 &mut inner.lock(),
                                                 &config.lock(),
@@ -537,7 +537,7 @@ fn process_ntfy(inner: &mut Inner, config: &Value, evt: &Value, time: i64) {
     {
         return;
     }
-    let p=serde_json::from_str::<Value>(evt["message"].as_str().unwrap_or("")).unwrap_or_else(|_|json!({"host":pick(&[&evt["title"],&json!("CLI Remoto")]),"state":"waiting_input","message":evt["message"]}));
+    let p=crate::js::from_str::<Value>(evt["message"].as_str().unwrap_or("")).unwrap_or_else(|_|json!({"host":pick(&[&evt["title"],&json!("CLI Remoto")]),"state":"waiting_input","message":evt["message"]}));
     if truthy(&p["__fromAiPulseServer"]) {
         return;
     }
@@ -786,7 +786,7 @@ fn apply_ssh_result(
             i.sessions
                 .retain(|s| !(s["transport"] == "ssh" && s["remoteHost"] == name));
             for line in out.lines().filter(|l| l.trim().starts_with('{')) {
-                if let Ok(obj) = serde_json::from_str::<Value>(line.trim()) {
+                if let Ok(obj) = crate::js::from_str::<Value>(line.trim()) {
                     let agy = obj["provider"] == "agy";
                     let p = json!({"host":name,"provider":if agy{"agy"}else{"claude"},"sessionId":pick(&[&obj["sessionId"],&json!(if truthy(&obj["pid"]){text(&obj["pid"])}else{"ssh".into()})]),
                         "title":pick(&[&obj["title"],&obj["name"],&json!(if agy{"Sesión AGY SSH"}else{"Sesión Claude SSH"})]),"projectName":name,

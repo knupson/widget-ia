@@ -63,7 +63,7 @@ fn pick(values: &[&Value]) -> Value {
         .unwrap_or(Value::Null)
 }
 fn read_json(path: &Path) -> Option<Value> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    crate::js::from_slice(&fs::read(path).ok()?).ok()
 }
 fn files(path: &Path) -> Vec<PathBuf> {
     let mut v: Vec<_> = fs::read_dir(path)
@@ -483,7 +483,7 @@ impl AgyState {
             let lines: Vec<_> = text.split('\n').collect();
             state.count += lines.len();
             for line in lines {
-                if let Ok(step) = serde_json::from_str::<Value>(line.trim()) {
+                if let Ok(step) = crate::js::from_str::<Value>(line.trim()) {
                     state.step(step, mt, now);
                 }
             }
@@ -592,7 +592,7 @@ impl AgyState {
         let lines: Vec<_> = text.split('\n').collect();
         let mut map = HashMap::new();
         for line in &lines[lines.len().saturating_sub(250)..] {
-            if let Ok(v) = serde_json::from_str::<Value>(line.trim()) {
+            if let Ok(v) = crate::js::from_str::<Value>(line.trim()) {
                 if truthy(&v["conversationId"]) {
                     map.insert(s(&v["conversationId"]).into(),json!({"workspace":pick(&[&v["workspace"],&json!("")]),"lastPrompt":pick(&[&v["display"],&json!("")]),"timestamp":n(&v["timestamp"])}));
                 }
@@ -1105,7 +1105,7 @@ impl AgyState {
     }
 }
 fn parse_workspace_uri(raw: &str, fallback: &str) -> String {
-    if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(raw) {
+    if let Ok(Value::Array(arr)) = crate::js::from_str::<Value>(raw) {
         if let Some(uri) = arr.first().and_then(Value::as_str) {
             let uri = re(r"(?i)^file:///").replace(uri, "");
             let bytes = uri.as_bytes();

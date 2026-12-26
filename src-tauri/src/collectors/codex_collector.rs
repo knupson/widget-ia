@@ -137,7 +137,7 @@ fn cut(v: &Value) -> String {
     String::from_utf16_lossy(&s.encode_utf16().take(260).collect::<Vec<_>>())
 }
 fn parse_rollout_line(data: &mut Rollout, line: &str) {
-    let Ok(event) = serde_json::from_str::<Value>(line) else {
+    let Ok(event) = crate::js::from_str::<Value>(line) else {
         return;
     };
     let Some(timestamp) = event["timestamp"]

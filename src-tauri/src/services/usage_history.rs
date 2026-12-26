@@ -1,4 +1,4 @@
-use crate::config::{number, truthy};
+use crate::config::truthy;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::{
@@ -72,10 +72,7 @@ pub fn clamp_pct(val: f64) -> f64 {
 }
 
 fn valid_reset_ts(val: &Value) -> Option<i64> {
-    if val.is_null() || val.is_boolean() {
-        return None;
-    }
-    let num = number(val)?;
+    let num = super::runtime::js_number(val)?;
     if num.is_finite() && num > 0.0 {
         Some(js_round(num) as i64)
     } else {
@@ -149,6 +146,9 @@ pub fn extract_official_quota_values(claude_quota: &Value, codex_quota: &Value) 
 
 /// Detecta si una ventana de cuota se reseteó entre la muestra previa y la actual.
 pub fn window_reset_between(prev_item: &Value, next_item: &Value, sample_ts: i64) -> bool {
+    window_reset_between_number(prev_item, next_item, sample_ts as f64)
+}
+fn window_reset_between_number(prev_item: &Value, next_item: &Value, sample_ts: f64) -> bool {
     if !prev_item.is_object() || !next_item.is_object() {
         return false;
     }
@@ -156,7 +156,7 @@ pub fn window_reset_between(prev_item: &Value, next_item: &Value, sample_ts: i64
         finite_number_prop(prev_item, "r"),
         finite_number_prop(next_item, "r"),
     ) {
-        if next_r > prev_r + (MINUTE_MS as f64) && prev_r <= (sample_ts as f64) {
+        if next_r > prev_r + (MINUTE_MS as f64) && prev_r <= sample_ts {
             return true;
         }
     }
@@ -200,7 +200,7 @@ pub fn prune_samples(samples: &[Value], now: i64, retention_ms: i64) -> Vec<Valu
             continue;
         };
         let t_rounded = js_round(t_f64) as i64;
-        if (t_f64 as i64) < cutoff && t_f64 < (cutoff as f64) {
+        if t_f64 < cutoff as f64 {
             continue;
         }
         let Some(v_arr) = s.get("v").and_then(Value::as_array) else {
@@ -259,7 +259,10 @@ pub fn append_sample(
             if let Some(last_v) = last.get_mut("v").and_then(Value::as_array_mut) {
                 for item in values {
                     let item_k = item["k"].as_str().unwrap_or("");
-                    if !last_v.iter().any(|existing| existing["k"].as_str() == Some(item_k)) {
+                    if !last_v
+                        .iter()
+                        .any(|existing| existing["k"].as_str() == Some(item_k))
+                    {
                         last_v.push(item);
                         merged_new_key = true;
                     }
@@ -278,29 +281,29 @@ pub fn append_sample(
 }
 
 /// Calcula el límite de corte por hueco sin datos: 3 veces la mediana del paso, mínimo 20 minutos.
-pub fn gap_limit_ms(samples: &[Value]) -> i64 {
+pub fn gap_limit_ms(samples: &[Value]) -> f64 {
     if samples.len() < 2 {
-        return 20 * MINUTE_MS;
+        return (20 * MINUTE_MS) as f64;
     }
     let mut steps = Vec::new();
     for pair in samples.windows(2) {
-        let t0 = pair[0]["t"].as_i64().unwrap_or(0);
-        let t1 = pair[1]["t"].as_i64().unwrap_or(0);
+        let t0 = pair[0]["t"].as_f64().unwrap_or(f64::NAN);
+        let t1 = pair[1]["t"].as_f64().unwrap_or(f64::NAN);
         let d = t1 - t0;
-        if d > 0 {
+        if d > 0.0 {
             steps.push(d);
         }
     }
     if steps.is_empty() {
-        return 20 * MINUTE_MS;
+        return (20 * MINUTE_MS) as f64;
     }
-    steps.sort_unstable();
+    steps.sort_by(f64::total_cmp);
     let median = steps[steps.len() / 2];
-    (20 * MINUTE_MS).max(median * 3)
+    ((20 * MINUTE_MS) as f64).max(median * 3.0)
 }
 
 /// Corta una serie de puntos en tramos continuos (runs) cuando hay un hueco temporal o un reseteo de cuota.
-pub fn split_into_runs(points: &[Value], max_gap_ms: i64) -> Vec<Vec<Value>> {
+pub fn split_into_runs(points: &[Value], max_gap_ms: f64) -> Vec<Vec<Value>> {
     if points.is_empty() {
         return Vec::new();
     }
@@ -308,10 +311,10 @@ pub fn split_into_runs(points: &[Value], max_gap_ms: i64) -> Vec<Vec<Value>> {
     for i in 1..points.len() {
         let prev = &points[i - 1];
         let curr = &points[i];
-        let prev_t = prev["t"].as_i64().unwrap_or(0);
-        let curr_t = curr["t"].as_i64().unwrap_or(0);
+        let prev_t = prev["t"].as_f64().unwrap_or(f64::NAN);
+        let curr_t = curr["t"].as_f64().unwrap_or(f64::NAN);
         let gap = curr_t - prev_t > max_gap_ms;
-        let reset = window_reset_between(prev, curr, curr_t);
+        let reset = window_reset_between_number(prev, curr, curr_t);
         if gap || reset {
             out.push(vec![curr.clone()]);
         } else if let Some(last_run) = out.last_mut() {
@@ -379,10 +382,7 @@ pub fn query_range(samples: &[Value], range: &str, now: i64) -> Value {
         .iter()
         .filter(|s| {
             finite_number_prop(s, "t")
-                .map(|t| {
-                    let t_i64 = t as i64;
-                    t_i64 >= from && t_i64 <= now + MINUTE_MS
-                })
+                .map(|t| t >= from as f64 && t <= (now + MINUTE_MS) as f64)
                 .unwrap_or(false)
         })
         .cloned()
@@ -440,7 +440,7 @@ impl UsageHistory {
             let loaded = if self.file_path.exists() {
                 fs::read_to_string(&self.file_path)
                     .ok()
-                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                    .and_then(|raw| crate::js::from_str::<Value>(&raw).ok())
                     .map(|val| {
                         if let Some(arr) = val.as_array() {
                             prune_samples(arr, now, self.retention_ms)
@@ -464,11 +464,9 @@ impl UsageHistory {
             let _ = fs::create_dir_all(dir);
         }
         let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let tmp = self.file_path.with_extension(format!(
-            "json.{}.{}.tmp",
-            std::process::id(),
-            seq
-        ));
+        let tmp = self
+            .file_path
+            .with_extension(format!("json.{}.{}.tmp", std::process::id(), seq));
         let payload = json!({
             "version": 1,
             "samples": samples,
@@ -515,6 +513,33 @@ impl UsageHistory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task8_history_reference_from_original_js() {
+        let f: Value = serde_json::from_str(include_str!("parity_reference.json")).unwrap();
+        for case in f["histories"].as_array().unwrap() {
+            assert_eq!(
+                json!(extract_official_quota_values(&case["quota"], &Value::Null)),
+                case["values"]
+            );
+        }
+        for case in f["ranges"].as_array().unwrap() {
+            let mut actual = query_range(
+                case["samples"].as_array().unwrap(),
+                case["range"].as_str().unwrap(),
+                case["now"].as_i64().unwrap(),
+            );
+            let mut expected = case["result"].clone();
+            crate::js::normalize(&mut actual);
+            crate::js::normalize(&mut expected);
+            assert_eq!(actual, expected);
+        }
+        let samples = vec![json!({"t":-0.5,"v":[{"k":"claude_5h","p":20}]})];
+        assert!(prune_samples(&samples, 0, 0).is_empty());
+        let points = vec![json!({"t":1000000.0,"p":20}), json!({"t":2400000.5,"p":21})];
+        assert_eq!(gap_limit_ms(&points), 4200001.5);
+        assert_eq!(split_into_runs(&points, 1200000.0).len(), 2);
+    }
 
     #[test]
     fn extract_official_quota_values_only_takes_valid_non_stale_values() {
@@ -654,7 +679,7 @@ mod tests {
     fn gap_limit_ms_and_split_into_runs_cut_lines_on_gaps_or_resets() {
         let step = 5 * MINUTE_MS;
         let samples: Vec<Value> = (0..6).map(|i| json!({ "t": i * step })).collect();
-        assert_eq!(gap_limit_ms(&samples), 20 * MINUTE_MS);
+        assert_eq!(gap_limit_ms(&samples), (20 * MINUTE_MS) as f64);
 
         let pts = vec![
             json!({ "t": 0, "p": 10 }),
@@ -662,7 +687,7 @@ mod tests {
             json!({ "t": 60 * MINUTE_MS, "p": 30 }),
             json!({ "t": 65 * MINUTE_MS, "p": 5 }), // caída de 25 pts -> reseteo
         ];
-        let runs = split_into_runs(&pts, 20 * MINUTE_MS);
+        let runs = split_into_runs(&pts, (20 * MINUTE_MS) as f64);
         let mapped: Vec<Vec<i64>> = runs
             .into_iter()
             .map(|r| r.into_iter().map(|x| x["p"].as_i64().unwrap()).collect())
