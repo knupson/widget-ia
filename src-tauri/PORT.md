@@ -75,27 +75,50 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
 - Las pruebas inyectan la política de elevación; no requieren ni suponen que la
   consola de tests esté elevada. Sólo usan fixtures para configuración y secretos.
 
-### Vinculación del celular (tarea 14)
+### Vinculación del celular (tareas 14 y 15)
 
 - El APK no contiene token ni tópico ntfy. `scripts/build-android-apk.js` sólo
   inyecta la IP LAN local con puerto 19876 y túnel vacío; no lee configuración
   ni hace pedidos al widget. `--compile-only` valida las fuentes con Java 8 sin
-  resolver ni usar el keystore. El build no necesita elevación.
-- El celular solicita `POST /api/pair/request` desde LAN privada IPv4 o loopback.
-  Se rechazan headers de proxy, Origin y Sec-Fetch-Site, incluso vacíos. Nombre
-  saneado de hasta 40 caracteres, ID aleatorio de 128 bits, vencimiento de 120 s,
-  máximo tres solicitudes y cinco intentos por IP cada diez minutos.
+  resolver ni usar el keystore. El build no necesita elevación. En Android no se
+  usan clases internas anónimas ni privadas para compatibilidad con D8, y el
+  manifest declara `android:allowBackup="false"`.
+- El celular solicita `POST /api/pair/request` sólo desde **otro dispositivo** en
+  la LAN privada IPv4: se rechazan loopback y cualquier IP propia de las
+  interfaces de la PC (reutilizando el descubrimiento de IPs locales). También se
+  rechazan headers de proxy, `Origin` y `Sec-Fetch-Site` (incluso vacíos), y se
+  exige que `Host` sea una IP privada o loopback con el puerto del servidor.
+- Nombre del dispositivo saneado (sin IPs ni paréntesis/corchetes, hasta 40
+  caracteres), ID aleatorio de 128 bits, código de verificación aleatorio de 6
+  dígitos, vencimiento de 120 s, una solicitud pendiente por IP, cola máxima de
+  tres solicitudes sin desalojar otras (429 si se llena) y cinco intentos por IP
+  cada diez minutos.
 - El panel consulta `/api/pair/pending` sólo con autenticación local y muestra
-  Aceptar/Rechazar. Ambas mutaciones exigen token; el aviso de escritorio usa el
-  callback existente sin ID. Snapshots y SSE no incluyen solicitudes ni IDs.
-- El celular sondea `/api/pair/status` cada 2 s por hasta 120 s. El ID se compara
-  en tiempo constante y se vincula al peer original. Aprobado, entrega una sola
-  vez el token vigente, tópico y bases; después elimina la solicitud. No se
-  cachean respuestas de vinculación. Android guarda las credenciales y reconecta;
-  ante 401 ofrece vincular y limita la recuperación automática a una por proceso.
+  `📱 <device> pide vincularse — código 123456` junto con la IP real del peer y
+  Aceptar/Rechazar. Las tarjetas se actualizan por ID sin recrearlas cada 2 s,
+  Aceptar permanece deshabilitado 2 s al aparecer la tarjeta y la autoexpansión
+  desde modo píldora ocurre como máximo una vez cada 60 s. Ambas mutaciones
+  exigen token; el aviso de escritorio usa el callback existente sin ID ni código.
+  Snapshots y SSE no incluyen solicitudes, códigos ni IDs.
+- El celular muestra `Código: 123456 — aprobá en la PC si coincide` y sondea
+  `/api/pair/status` cada 2 s por hasta 120 s tolerando errores o timeouts
+  transitorios hasta el vencimiento. El ID se compara en tiempo constante y se
+  vincula al peer original. Aprobado, sigue entregando el token vigente, tópico y
+  bases al mismo peer e ID hasta vencer (120 s) y luego se elimina. No se cachean
+  respuestas de vinculación. En Android `authRequired` vuelve a `false` ante
+  cualquier 2xx y tocar la insignia de estado sólo inicia vinculación si falta
+  token o `authRequired` es `true`.
+- Al leer cookies en `candidate_tokens` y `extract_token` sólo se toma como
+  máximo la primera aparición de cada nombre de cookie.
 - `/api/apk` sirve el APK sin token sólo a peers privados o loopback sin headers
-  de proxy. Túnel y peers públicos requieren token. Se eliminan la ventana de
-  cinco minutos, `/api/apk/open` y el botón del panel. No probar el puerto 19876.
+  de proxy (con tope de 20 descargas por IP cada 10 min y tamaño máximo de 50 MB),
+  liberando el lock de escritura antes de leer el disco. Elevado sirve
+  exclusivamente `<dir del exe>\apk\ai-pulse.apk` (copiado por
+  `scripts/instalar-widget.ps1` a `Program Files`), rechazando reparse points en
+  cada componente de la ruta y verificando `GetFinalPathNameByHandleW` contra la
+  ruta esperada; sin elevación usa `config.home/apk/ai-pulse.apk`. Se eliminan el
+  fallback `src/public/ai-pulse.apk`, la ventana de cinco minutos, `/api/apk/open`
+  y el botón del panel. No probar el puerto 19876.
 
 ## Arquitectura
 

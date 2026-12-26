@@ -454,7 +454,11 @@ public final class ConfigStore {
             conn.getOutputStream().flush();
             int code = conn.getResponseCode();
             if (code == 401 && token != null) authRequired = true;
-            return code >= 200 && code < 300;
+            if (code >= 200 && code < 300) {
+                authRequired = false;
+                return true;
+            }
+            return false;
         } catch (Exception ignored) {
         } finally {
             if (conn != null) conn.disconnect();
@@ -466,7 +470,9 @@ public final class ConfigStore {
         String topic = getNtfyTopic(ctx);
         if (topic == null || topic.isEmpty() || topic.startsWith("__DEFAULT_")) return null;
         // Sin token: el request va a ntfy.sh, nunca lleva credenciales
+        boolean prevAuthRequired = authRequired;
         String raw = tryGet("https://ntfy.sh/" + topic + "/json?poll=1&since=48h", null, 2500, 3000);
+        authRequired = prevAuthRequired;
         if (raw == null || raw.isEmpty()) return null;
         Pattern p = Pattern.compile("https://[a-zA-Z0-9-]+\\.trycloudflare\\.com");
         Matcher m = p.matcher(raw);
@@ -499,6 +505,7 @@ public final class ConfigStore {
             int code = conn.getResponseCode();
             if (code == 401 && token != null) authRequired = true;
             if (code >= 200 && code < 300) {
+                authRequired = false;
                 BufferedReader br = new BufferedReader(
                         new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
                 StringBuilder sb = new StringBuilder();

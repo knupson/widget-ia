@@ -1959,10 +1959,11 @@ async fn task14_pair_lan_only_and_proxy_headers_rejected_even_empty() {
         )
         .await
         .status(),
-        200
+        403
     );
     let p = pair_new(&state).await;
     assert_eq!(p["id"].as_str().unwrap().len(), 32);
+    assert_eq!(p["code"].as_str().unwrap().len(), 6);
     assert!(p["expiresAt"].as_i64().unwrap() > now());
 }
 #[tokio::test]
@@ -2007,17 +2008,25 @@ async fn task14_pair_approval_requires_token_delivers_current_secrets_once() {
         200
     );
     state.write().await.config.value["remoteAuthToken"] = json!("rotated-token");
-    let r = pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await;
-    assert_eq!(r.headers()["cache-control"], "no-store");
-    let result = value(r).await;
-    assert_eq!(result["state"], "approved");
-    assert_eq!(result["token"], "rotated-token");
-    assert_eq!(result["ntfyTopic"], "test-topic");
-    assert!(result["lanBase"].is_string() && result["tunnelBase"].is_string());
+    for _ in 0..2 {
+        let r = pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await;
+        assert_eq!(r.headers()["cache-control"], "no-store");
+        let result = value(r).await;
+        assert_eq!(result["state"], "approved");
+        assert_eq!(result["token"], "rotated-token");
+        assert_eq!(result["ntfyTopic"], "test-topic");
+        assert!(result["lanBase"].is_string() && result["tunnelBase"].is_string());
+    }
+    assert_eq!(
+        value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.11").await).await,
+        json!({"state":"expired"})
+    );
+    state.write().await.pair_requests[0].expires_at = now();
     assert_eq!(
         value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await).await,
         json!({"state":"expired"})
     );
+    assert!(state.read().await.pair_requests.is_empty());
 }
 #[tokio::test]
 async fn task14_pair_rejection_and_expiration() {
@@ -2066,14 +2075,25 @@ async fn task14_pair_limits_drop_oldest_and_reset_rate_window() {
     let (_dir, state) = fixture();
     let first = pair_new(&state).await;
     for _ in 0..4 {
-        pair_new(&state).await;
+        assert_eq!(
+            pair_lan(
+                &state,
+                "POST",
+                "/api/pair/request",
+                &[],
+                json!({"device":"celu"}),
+                "192.168.1.10"
+            )
+            .await
+            .status(),
+            429
+        );
     }
-    assert_eq!(state.read().await.pair_requests.len(), 3);
     let path = format!("/api/pair/status?id={}", first["id"].as_str().unwrap());
     assert_eq!(
         value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await).await
             ["state"],
-        "expired"
+        "pending"
     );
     assert_eq!(
         pair_lan(
@@ -2101,6 +2121,7 @@ async fn task14_pair_limits_drop_oldest_and_reset_rate_window() {
         .status(),
         200
     );
+    state.write().await.pair_requests[0].expires_at = now();
     state
         .write()
         .await
@@ -2256,4 +2277,413 @@ async fn task14_expired_pending_or_approved_requests_never_release_secrets() {
         let r = pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await;
         assert_eq!(value(r).await, json!({"state":"expired"}));
     }
+}
+
+#[tokio::test]
+async fn task15_apk_elevated_serves_only_from_exe_dir_and_removes_public_fallback() {
+    let (dir, state) = fixture();
+    let install_dir = dir.path().join("program-files-install");
+    std::fs::create_dir_all(dir.path().join("src/public")).unwrap();
+    std::fs::write(dir.path().join("src/public/ai-pulse.apk"), b"legacy-public").unwrap();
+    // Sin apk/ai-pulse.apk: src/public/ai-pulse.apk jamás se sirve.
+    assert_eq!(
+        request(&state, "GET", "/api/apk", false, &[], "")
+            .await
+            .status(),
+        404
+    );
+
+    // En modo no elevado sirve config.home/apk/ai-pulse.apk.
+    std::fs::create_dir_all(dir.path().join("apk")).unwrap();
+    std::fs::write(dir.path().join("apk/ai-pulse.apk"), b"repo-apk").unwrap();
+    let r = request(&state, "GET", "/api/apk", false, &[], "").await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(
+        to_bytes(r.into_body(), usize::MAX).await.unwrap().as_ref(),
+        b"repo-apk"
+    );
+
+    // En modo elevado ignora el repo y sólo sirve <exe_dir>/apk/ai-pulse.apk.
+    {
+        let mut c = state.write().await;
+        c.elevated = true;
+        c.exe_dir = Some(install_dir.clone());
+    }
+    assert_eq!(
+        request(&state, "GET", "/api/apk", false, &[], "")
+            .await
+            .status(),
+        404
+    );
+    std::fs::create_dir_all(install_dir.join("apk")).unwrap();
+    std::fs::write(install_dir.join("apk/ai-pulse.apk"), b"installed-apk").unwrap();
+    let r = request(&state, "GET", "/api/apk", false, &[], "").await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(
+        to_bytes(r.into_body(), usize::MAX).await.unwrap().as_ref(),
+        b"installed-apk"
+    );
+}
+
+#[tokio::test]
+async fn task15_apk_refuses_reparse_points_final_path_mismatch_size_cap_and_rate_limits() {
+    let (dir, state) = fixture();
+    let apk_dir = dir.path().join("apk");
+    std::fs::create_dir_all(&apk_dir).unwrap();
+    let apk_file = apk_dir.join("ai-pulse.apk");
+    std::fs::write(&apk_file, b"1234567890").unwrap();
+
+    // Tope de tamaño (p. ej. 5 bytes en helper y 50 MB en el endpoint).
+    assert!(read_apk_file_with_limit(&apk_file, 10).is_some());
+    assert!(read_apk_file_with_limit(&apk_file, 5).is_none());
+
+    // Verificación de ruta final (GetFinalPathNameByHandleW vs ruta esperada).
+    let file = std::fs::File::open(&apk_file).unwrap();
+    assert!(verify_open_apk_file(&file, &apk_file, 100).is_some());
+    assert!(verify_open_apk_file(&file, &dir.path().join("otro/ai-pulse.apk"), 100).is_none());
+    drop(file);
+
+    // Junction NTFS (no requiere elevación en Windows) en un componente de la ruta -> rechazado.
+    #[cfg(windows)]
+    {
+        let real_target = dir.path().join("real-target");
+        std::fs::create_dir_all(&real_target).unwrap();
+        std::fs::write(real_target.join("ai-pulse.apk"), b"secret-config").unwrap();
+        let junction_parent = dir.path().join("with-junction");
+        std::fs::create_dir_all(&junction_parent).unwrap();
+        let junction_apk_dir = junction_parent.join("apk");
+        let status = std::process::Command::new("cmd.exe")
+            .args(["/c", "mklink", "/J"])
+            .arg(&junction_apk_dir)
+            .arg(&real_target)
+            .output()
+            .unwrap();
+        assert!(status.status.success());
+        let linked_apk = junction_apk_dir.join("ai-pulse.apk");
+        assert!(linked_apk.exists());
+        assert!(check_path_no_reparse(&linked_apk).is_none());
+        assert!(read_apk_file_with_limit(&linked_apk, 1024).is_none());
+        // Incluso si se abriera el archivo saltando el chequeo previo, GetFinalPathNameByHandleW
+        // devuelve real-target\ai-pulse.apk y no coincide con with-junction\apk\ai-pulse.apk.
+        let opened_via_junction = std::fs::File::open(&linked_apk).unwrap();
+        assert!(verify_open_apk_file(&opened_via_junction, &linked_apk, 1024).is_none());
+    }
+
+    // Rate limit de /api/apk por IP: 20 cada 10 minutos.
+    for _ in 0..20 {
+        assert_eq!(
+            pair_lan(&state, "GET", "/api/apk", &[], Value::Null, "192.168.1.40")
+                .await
+                .status(),
+            200
+        );
+    }
+    assert_eq!(
+        pair_lan(&state, "GET", "/api/apk", &[], Value::Null, "192.168.1.40")
+            .await
+            .status(),
+        429
+    );
+    assert_eq!(
+        pair_lan(&state, "GET", "/api/apk", &[], Value::Null, "192.168.1.41")
+            .await
+            .status(),
+        200
+    );
+    state
+        .write()
+        .await
+        .apk_limits
+        .get_mut("192.168.1.40")
+        .unwrap()
+        .1 = now() - 600_001;
+    assert_eq!(
+        pair_lan(&state, "GET", "/api/apk", &[], Value::Null, "192.168.1.40")
+            .await
+            .status(),
+        200
+    );
+}
+
+#[tokio::test]
+async fn task15_pair_rejects_loopback_own_pc_ips_and_invalid_host_headers() {
+    let (_dir, state) = fixture();
+    state.write().await.remote.set_addresses(vec![
+        json!({"interface":"Wi-Fi","address":"192.168.1.50"}),
+        json!({"interface":"Ethernet","address":"10.0.0.8"}),
+    ]);
+
+    // Loopback y las propias IPs de la PC rechazadas tanto en request como en status.
+    for own_ip in [
+        "127.0.0.1",
+        "::1",
+        "::ffff:127.0.0.1",
+        "192.168.1.50",
+        "::ffff:192.168.1.50",
+        "10.0.0.8",
+    ] {
+        for (method, path) in [
+            ("POST", "/api/pair/request"),
+            ("GET", "/api/pair/status?id=0123456789abcdef0123456789abcdef"),
+        ] {
+            let addr = if own_ip.contains(':') && !own_ip.starts_with('[') {
+                format!("[{own_ip}]:1234")
+            } else {
+                format!("{own_ip}:1234")
+            };
+            let req = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", "192.168.1.50:0")
+                .body(Body::from(r#"{"device":"PC local"}"#))
+                .unwrap();
+            let mut req = req;
+            req.extensions_mut()
+                .insert(ConnectInfo(addr.parse::<SocketAddr>().unwrap()));
+            assert_eq!(
+                dispatch(state.clone(), req).await.status(),
+                403,
+                "own_ip={own_ip} {method} {path}"
+            );
+        }
+    }
+
+    // Host header debe ser una IP privada/loopback con el puerto del servidor.
+    for bad_host in [
+        "",
+        "evil.example:0",
+        "localhost:0",
+        "192.168.1.2",
+        "192.168.1.2:9999",
+        "8.8.8.8:0",
+    ] {
+        let r = pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[("host", bad_host)],
+            json!({"device":"Pixel"}),
+            "192.168.1.10",
+        )
+        .await;
+        assert_eq!(r.status(), 403, "bad_host={bad_host}");
+    }
+
+    // Otro dispositivo en la LAN con Host privado:puerto válido sí puede vincularse.
+    let r = pair_lan(
+        &state,
+        "POST",
+        "/api/pair/request",
+        &[("host", "192.168.1.50:0")],
+        json!({"device":"Pixel"}),
+        "192.168.1.10",
+    )
+    .await;
+    assert_eq!(r.status(), 200);
+}
+
+#[tokio::test]
+async fn task15_pair_verification_code_and_device_name_ip_parentheses_stripping() {
+    let (_dir, state) = fixture();
+    let r = pair_lan(
+        &state,
+        "POST",
+        "/api/pair/request",
+        &[],
+        json!({"device":"Pixel 8 (192.168.1.99:19876) [fe80::1]"}),
+        "192.168.1.25",
+    )
+    .await;
+    assert_eq!(r.status(), 200);
+    let created = value(r).await;
+    let code = created["code"].as_str().unwrap();
+    assert_eq!(code.len(), 6);
+    assert!(code.chars().all(|c| c.is_ascii_digit()));
+
+    let token = state.read().await.local_ui_token.clone();
+    let pending = value(
+        request(
+            &state,
+            "GET",
+            "/api/pair/pending",
+            false,
+            &[("x-auth-token", &token)],
+            "",
+        )
+        .await,
+    )
+    .await;
+    let item = &pending["pairRequests"][0];
+    assert_eq!(item["code"], code);
+    assert_eq!(item["ip"], "192.168.1.25");
+    assert_eq!(item["device"], "Pixel 8");
+    assert_eq!(sanitize_pair_device("(192.168.1.1)"), "Celular");
+}
+
+#[tokio::test]
+async fn task15_pair_queue_one_pending_per_ip_never_evicts_and_429_when_full() {
+    let (_dir, state) = fixture();
+    let p1 = value(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"Uno"}),
+            "192.168.1.10",
+        )
+        .await,
+    )
+    .await;
+    // Mismo IP con solicitud pendiente -> 429 sin desalojar la original.
+    assert_eq!(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"Uno bis"}),
+            "192.168.1.10",
+        )
+        .await
+        .status(),
+        429
+    );
+    let p2 = value(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"Dos"}),
+            "192.168.1.11",
+        )
+        .await,
+    )
+    .await;
+    let p3 = value(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"Tres"}),
+            "192.168.1.12",
+        )
+        .await,
+    )
+    .await;
+    // Cola llena (3 solicitudes) -> 429 para un cuarto IP y ninguna de las 3 se desaloja.
+    assert_eq!(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"Cuatro"}),
+            "192.168.1.13",
+        )
+        .await
+        .status(),
+        429
+    );
+    for (ip, p) in [
+        ("192.168.1.10", &p1),
+        ("192.168.1.11", &p2),
+        ("192.168.1.12", &p3),
+    ] {
+        let path = format!("/api/pair/status?id={}", p["id"].as_str().unwrap());
+        assert_eq!(
+            value(pair_lan(&state, "GET", &path, &[], Value::Null, ip).await).await["state"],
+            "pending"
+        );
+    }
+}
+
+#[tokio::test]
+async fn task15_cookie_parsing_uses_only_first_occurrence_per_cookie_name() {
+    let (_dir, state) = fixture();
+    let ui = state.read().await.local_ui_token.clone();
+    // Si la primera aparición de un mismo nombre de cookie es inválida, la segunda se ignora.
+    for cookie in [
+        format!("ai_pulse_ui_v2=wrong; ai_pulse_ui_v2={ui}"),
+        "ai_pulse_remote_v2=wrong; ai_pulse_remote_v2=test-token".into(),
+        "ai_pulse_token=wrong; ai_pulse_token=test-token".into(),
+    ] {
+        assert_eq!(
+            request(
+                &state,
+                "POST",
+                "/api/sessions/ack",
+                false,
+                &[("cookie", &cookie)],
+                "{}"
+            )
+            .await
+            .status(),
+            401,
+            "{cookie}"
+        );
+    }
+    // Primera aparición válida sigue funcionando aunque haya una segunda detrás.
+    for cookie in [
+        format!("ai_pulse_ui_v2={ui}; ai_pulse_ui_v2=wrong"),
+        "ai_pulse_remote_v2=test-token; ai_pulse_remote_v2=wrong".into(),
+    ] {
+        assert_eq!(
+            request(
+                &state,
+                "POST",
+                "/api/sessions/ack",
+                false,
+                &[("cookie", &cookie)],
+                "{}"
+            )
+            .await
+            .status(),
+            200,
+            "{cookie}"
+        );
+    }
+}
+
+#[test]
+fn task15_installer_manifest_android_and_frontend_invariants() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap();
+
+    // Item 8: instalar-widget.ps1 copia <repo>\apk\ai-pulse.apk a <installDir>\apk\ai-pulse.apk después de copiar el exe.
+    let ps1 = std::fs::read_to_string(root.join("scripts/instalar-widget.ps1")).unwrap();
+    let copy_exe_pos = ps1.find("Copy-Item $rel $exe -Force").unwrap();
+    let copy_apk_pos = ps1
+        .find("Copy-Item -LiteralPath $repoApk -Destination (Join-Path $installApkDir 'ai-pulse.apk') -Force")
+        .unwrap();
+    let start_pos = ps1.find("Start-Process $exe").unwrap();
+    assert!(copy_exe_pos < copy_apk_pos && copy_apk_pos < start_pos);
+
+    // Item 7: AndroidManifest.xml tiene allowBackup="false", ConfigStore resetea authRequired en 2xx,
+    // MainActivity muestra el código de 6 dígitos y tolera errores en pollPairing.
+    let manifest = std::fs::read_to_string(root.join("android/AndroidManifest.xml")).unwrap();
+    assert!(manifest.contains(r#"android:allowBackup="false""#));
+    assert!(!manifest.contains(r#"android:allowBackup="true""#));
+
+    let config_store = std::fs::read_to_string(
+        root.join("android/src/com/knupson/aipulse/ConfigStore.java"),
+    )
+    .unwrap();
+    assert_eq!(config_store.matches("authRequired = false;").count(), 3);
+
+    let main_activity = std::fs::read_to_string(
+        root.join("android/src/com/knupson/aipulse/MainActivity.java"),
+    )
+    .unwrap();
+    assert!(main_activity.contains(r#"statusBadge.setText("Código: " + code + " — aprobá en la PC si coincide");"#));
+    assert!(main_activity.contains("ConfigStore.getAuthToken(this).isEmpty() || ConfigStore.needsPairing()"));
+
+    // Item 6: app.js actualiza tarjetas por id, muestra el código, deshabilita Aceptar por 2 s y limita autoexpansión a 60 s.
+    let app_js = std::fs::read_to_string(root.join("src/public/app.js")).unwrap();
+    assert!(app_js.contains("📱 ${device} pide vincularse — código "));
+    assert!(app_js.contains("now - lastPairExpandAt >= 60000"));
+    assert!(app_js.contains("card.dataset.pairId = id"));
 }

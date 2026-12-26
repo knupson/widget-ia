@@ -31,10 +31,15 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 pub type Callback = Arc<dyn Fn(&Value, &Value) + Send + Sync>;
 pub type WindowCallback = Arc<dyn Fn(&Value) -> Value + Send + Sync>;
+const MAX_APK_BYTES: u64 = 50 * 1024 * 1024;
+const APK_RATE_LIMIT_MAX: u32 = 20;
+const APK_RATE_LIMIT_WINDOW_MS: i64 = 600_000;
+
 struct PairRequest {
     id: String,
     device: String,
     ip: String,
+    code: String,
     expires_at: i64,
     state: &'static str,
 }
@@ -52,12 +57,207 @@ fn private_peer(peer: &str, headers: &HeaderMap) -> bool {
             }
         })
 }
+fn peer_ipv4(peer: &str) -> Option<std::net::Ipv4Addr> {
+    match peer.parse::<std::net::IpAddr>().ok()? {
+        std::net::IpAddr::V4(ip) => Some(ip),
+        std::net::IpAddr::V6(ip) => ip.to_ipv4_mapped(),
+    }
+}
+fn allowed_pair_host(host: &str, port: u16) -> bool {
+    let Some(addr) = host.trim().strip_suffix(&format!(":{port}")) else {
+        return false;
+    };
+    let addr = addr
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(addr);
+    addr.parse::<std::net::IpAddr>().is_ok_and(|ip| match ip {
+        std::net::IpAddr::V4(ip) => ip.is_private() || ip.is_loopback(),
+        std::net::IpAddr::V6(ip) => {
+            ip.is_loopback()
+                || ip
+                    .to_ipv4_mapped()
+                    .is_some_and(|ip| ip.is_private() || ip.is_loopback())
+        }
+    })
+}
+fn pair_peer_allowed(
+    peer: &str,
+    headers: &HeaderMap,
+    port: u16,
+    remote: &RemoteManager,
+) -> bool {
+    !headers.contains_key("cf-connecting-ip")
+        && !headers.contains_key("x-forwarded-for")
+        && !headers.contains_key("origin")
+        && !headers.contains_key("sec-fetch-site")
+        && allowed_pair_host(header(headers, "host"), port)
+        && peer_ipv4(peer)
+            .is_some_and(|ip| ip.is_private() && !ip.is_loopback() && !remote.is_own_ip(ip))
+}
+pub(crate) fn sanitize_pair_device(raw: &str) -> String {
+    let no_ipv4 = regex::Regex::new(r"\d{1,3}(?:\.\d{1,3}){1,3}(?::\d+)?")
+        .unwrap()
+        .replace_all(raw, "");
+    let no_ip = regex::Regex::new(r"(?i)[0-9a-f]*:[0-9a-f:]+")
+        .unwrap()
+        .replace_all(&no_ipv4, "");
+    let filtered: String = no_ip
+        .chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(c, '<' | '>' | '&' | '(' | ')' | '[' | ']')
+                && !matches!(*c as u32, 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f)
+        })
+        .collect();
+    let collapsed = filtered.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed: String = collapsed.chars().take(40).collect();
+    let trimmed = trimmed.trim().to_owned();
+    if trimmed.is_empty() {
+        "Celular".to_owned()
+    } else {
+        trimmed
+    }
+}
+pub(crate) fn apk_path_for_policy(
+    elevated: bool,
+    home: &std::path::Path,
+    exe_dir: Option<&std::path::Path>,
+) -> Option<std::path::PathBuf> {
+    if elevated {
+        Some(exe_dir?.join("apk").join("ai-pulse.apk"))
+    } else {
+        Some(home.join("apk").join("ai-pulse.apk"))
+    }
+}
+pub(crate) fn has_reparse_point(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+            return true;
+        }
+    }
+    false
+}
+pub(crate) fn check_path_no_reparse(expected: &std::path::Path) -> Option<std::path::PathBuf> {
+    if expected.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir | std::path::Component::CurDir
+        )
+    }) {
+        return None;
+    }
+    let normalized = crate::config::normalize_path(expected);
+    if !normalized.is_absolute() {
+        return None;
+    }
+    let mut current = std::path::PathBuf::new();
+    for comp in normalized.components() {
+        current.push(comp.as_os_str());
+        if matches!(
+            comp,
+            std::path::Component::Prefix(_) | std::path::Component::RootDir
+        ) {
+            continue;
+        }
+        let meta = std::fs::symlink_metadata(&current).ok()?;
+        if has_reparse_point(&meta) {
+            return None;
+        }
+    }
+    Some(normalized)
+}
+#[cfg(windows)]
+pub(crate) fn final_path_by_handle(file: &std::fs::File) -> Option<std::path::PathBuf> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{GetFinalPathNameByHandleW, FILE_NAME_NORMALIZED},
+    };
+    let mut buf = vec![0u16; 32768];
+    let len = unsafe {
+        GetFinalPathNameByHandleW(
+            HANDLE(file.as_raw_handle()),
+            &mut buf,
+            FILE_NAME_NORMALIZED,
+        )
+    } as usize;
+    if len == 0 || len >= buf.len() {
+        return None;
+    }
+    let raw = String::from_utf16_lossy(&buf[..len]);
+    Some(crate::config::normalize_path(std::path::Path::new(&raw)))
+}
+pub(crate) fn paths_match_expected(
+    actual: &std::path::Path,
+    expected: &std::path::Path,
+) -> bool {
+    let a = crate::config::normalize_path(actual)
+        .to_string_lossy()
+        .to_lowercase();
+    let b = crate::config::normalize_path(expected)
+        .to_string_lossy()
+        .to_lowercase();
+    a == b
+}
+pub(crate) fn verify_open_apk_file(
+    file: &std::fs::File,
+    expected: &std::path::Path,
+    max_bytes: u64,
+) -> Option<u64> {
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || has_reparse_point(&meta) || meta.len() > max_bytes {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        let actual = final_path_by_handle(file)?;
+        if !paths_match_expected(&actual, expected) {
+            return None;
+        }
+    }
+    Some(meta.len())
+}
+pub(crate) fn read_apk_file_with_limit(
+    path: &std::path::Path,
+    max_bytes: u64,
+) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let expected = check_path_no_reparse(path)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        opts.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
+    }
+    let file = opts.open(&expected).ok()?;
+    let len = verify_open_apk_file(&file, &expected, max_bytes)?;
+    let mut bytes = Vec::with_capacity(len as usize);
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > max_bytes {
+        return None;
+    }
+    Some(bytes)
+}
 pub struct Core {
     pub config: Config,
     pub local_ui_token: String,
     browser_code: Option<(String, i64)>,
     pair_requests: Vec<PairRequest>,
     pair_limits: HashMap<String, (u32, i64)>,
+    apk_limits: HashMap<String, (u32, i64)>,
+    pub elevated: bool,
+    pub exe_dir: Option<std::path::PathBuf>,
     browser_sessions: HashMap<String, i64>,
     pub claude: Box<dyn Collector>,
     pub agy: Box<dyn Collector>,
@@ -107,6 +307,11 @@ impl Core {
             browser_code: None,
             pair_requests: Vec::new(),
             pair_limits: HashMap::new(),
+            apk_limits: HashMap::new(),
+            elevated: !cfg!(test) && crate::security::is_elevated(),
+            exe_dir: std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(std::path::Path::to_path_buf)),
             browser_sessions: HashMap::new(),
             local_ui_token: {
                 use rand::RngCore;
@@ -154,6 +359,9 @@ impl Core {
         let code = uuid::Uuid::new_v4().simple().to_string();
         self.browser_code = Some((code.clone(), time + 60_000));
         code
+    }
+    pub fn apk_path(&self) -> Option<std::path::PathBuf> {
+        apk_path_for_policy(self.elevated, &self.config.home, self.exe_dir.as_deref())
     }
     fn exchange_browser_code(&mut self, code: &str, time: i64) -> Option<String> {
         if !self
@@ -318,6 +526,24 @@ fn query(uri: &axum::http::Uri) -> HashMap<String, String> {
     }
     q
 }
+fn first_cookie(headers: &HeaderMap, target: &str) -> Option<String> {
+    for pair in headers
+        .get_all("cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|s| s.split(';'))
+    {
+        let Some((name, value)) = pair.trim().split_once('=') else {
+            continue;
+        };
+        if name.trim() == target {
+            let value = decode(value.trim());
+            return (!value.is_empty()).then_some(value);
+        }
+    }
+    None
+}
+
 fn candidate_tokens(headers: &HeaderMap, q: &HashMap<String, String>) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(t) = q.get("token").filter(|s| !s.is_empty()) {
@@ -329,12 +555,9 @@ fn candidate_tokens(headers: &HeaderMap, q: &HashMap<String, String>) -> Vec<Str
     if let Some(t) = header(headers, "authorization").strip_prefix("Bearer ") {
         out.push(t.trim().into());
     }
-    for pair in header(headers, "cookie").split(';') {
-        let pair = pair.trim_start();
-        for name in ["ai_pulse_remote_v2=", "ai_pulse_token="] {
-            if let Some(t) = pair.strip_prefix(name).filter(|s| !s.is_empty()) {
-                out.push(decode(t.trim()));
-            }
+    for name in ["ai_pulse_remote_v2", "ai_pulse_token"] {
+        if let Some(t) = first_cookie(headers, name) {
+            out.push(t);
         }
     }
     out
@@ -350,29 +573,33 @@ fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
     if let Some(t) = header(headers, "authorization").strip_prefix("Bearer ") {
         return t.trim().into();
     }
-    for pair in header(headers, "cookie").split(';') {
-        if let Some(t) = pair
-            .trim_start()
-            .strip_prefix("ai_pulse_ui_v2=")
-            .or_else(|| pair.trim_start().strip_prefix("ai_pulse_remote_v2="))
-            .or_else(|| pair.trim_start().strip_prefix("ai_pulse_browser_v2="))
-            .filter(|s| !s.is_empty())
-        {
-            return decode(t.trim());
+    let mut seen = std::collections::HashSet::new();
+    for pair in headers
+        .get_all("cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|s| s.split(';'))
+    {
+        let Some((name, value)) = pair.trim().split_once('=') else {
+            continue;
+        };
+        let name = name.trim();
+        if !seen.insert(name.to_owned()) {
+            continue;
+        }
+        if matches!(
+            name,
+            "ai_pulse_ui_v2" | "ai_pulse_remote_v2" | "ai_pulse_browser_v2"
+        ) {
+            let decoded = decode(value.trim());
+            if !decoded.is_empty() {
+                return decoded;
+            }
         }
     }
     // Cookie que pone la app Android en su WebView (ConfigStore.primeWebAuth): menor prioridad,
     // así una cookie vieja en la ventana de la PC no tapa a ai_pulse_ui_v2.
-    for pair in header(headers, "cookie").split(';') {
-        if let Some(t) = pair
-            .trim_start()
-            .strip_prefix("ai_pulse_token=")
-            .filter(|s| !s.is_empty())
-        {
-            return decode(t.trim());
-        }
-    }
-    String::new()
+    first_cookie(headers, "ai_pulse_token").unwrap_or_default()
 }
 
 pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
@@ -471,9 +698,7 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     let lan = private_peer(&peer, headers);
     let pair_public = (method == "POST" && path == "/api/pair/request")
         || (method == "GET" && path == "/api/pair/status");
-    if pair_public
-        && (!lan || headers.contains_key("origin") || headers.contains_key("sec-fetch-site"))
-    {
+    if pair_public && !pair_peer_allowed(&peer, headers, port, &c.remote) {
         return json_response(
             403,
             json!({"ok":false,"error":"Vinculación disponible sólo en la LAN"}),
@@ -618,21 +843,23 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                     .iter()
                     .filter(|r| time < r.expires_at && r.state == "pending")
                     .map(
-                        |r| json!({"id":r.id,"device":r.device,"ip":r.ip,"expiresAt":r.expires_at}),
+                        |r| json!({"id":r.id,"device":r.device,"ip":r.ip,"code":r.code,"expiresAt":r.expires_at}),
                     )
                     .collect();
                 return with_cookie(json!({"pairRequests":requests}));
             }
             "/api/pair/status" => {
                 c.pair_requests.retain(|r| time < r.expires_at);
+                let peer_ip = peer_ipv4(&peer)
+                    .map(|ip| ip.to_string())
+                    .unwrap_or_else(|| peer.clone());
                 let id = q.get("id").map(String::as_str).unwrap_or("");
                 if let Some(index) = c
                     .pair_requests
                     .iter()
-                    .position(|r| token_matches(id, &r.id) && r.ip == peer)
+                    .position(|r| token_matches(id, &r.id) && r.ip == peer_ip)
                 {
                     if c.pair_requests[index].state == "approved" {
-                        c.pair_requests.remove(index);
                         let compact = snapshot::compact(
                             &c.snapshot,
                             &c.config.effective_value(),
@@ -649,21 +876,42 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                 return with_cookie(json!({"state":"expired"}));
             }
             "/api/apk" => {
-                for path in [
-                    c.config.home.join("apk/ai-pulse.apk"),
-                    c.config.home.join("src/public/ai-pulse.apk"),
-                ] {
-                    if let Ok(bytes) = std::fs::read(path) {
-                        let mut r =
-                            response(200, Some("application/vnd.android.package-archive"), bytes);
-                        r.headers_mut().insert(
-                            "content-disposition",
-                            "attachment; filename=\"AI-Pulse.apk\"".parse().unwrap(),
-                        );
-                        r.headers_mut()
-                            .insert("cache-control", "no-cache".parse().unwrap());
-                        return r;
-                    }
+                c.apk_limits
+                    .retain(|_, (_, since)| time - *since < APK_RATE_LIMIT_WINDOW_MS);
+                if c.apk_limits.len() >= 512 && !c.apk_limits.contains_key(&ip) {
+                    return json_response(429, json!({"ok":false}), Some(headers), port);
+                }
+                let limit = c.apk_limits.entry(ip.clone()).or_insert((0, time));
+                if limit.0 >= APK_RATE_LIMIT_MAX {
+                    return json_response(
+                        429,
+                        json!({"ok":false,"error":"Demasiadas descargas de APK. Esperá unos minutos."}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                limit.0 += 1;
+                let apk_path = c.apk_path();
+                drop(c);
+                let bytes = match apk_path {
+                    Some(p) => tokio::task::spawn_blocking(move || {
+                        read_apk_file_with_limit(&p, MAX_APK_BYTES)
+                    })
+                    .await
+                    .ok()
+                    .flatten(),
+                    None => None,
+                };
+                if let Some(bytes) = bytes {
+                    let mut r =
+                        response(200, Some("application/vnd.android.package-archive"), bytes);
+                    r.headers_mut().insert(
+                        "content-disposition",
+                        "attachment; filename=\"AI-Pulse.apk\"".parse().unwrap(),
+                    );
+                    r.headers_mut()
+                        .insert("cache-control", "no-cache".parse().unwrap());
+                    return r;
                 }
                 return response(404, Some("text/plain; charset=utf-8"), "APK no disponible");
             }
@@ -769,12 +1017,16 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         let result = match path {
             "/api/pair/request" => {
                 let time = now();
+                let peer_ip = peer_ipv4(&peer)
+                    .map(|ip| ip.to_string())
+                    .unwrap_or_else(|| peer.clone());
+                c.pair_requests.retain(|r| time < r.expires_at);
                 c.pair_limits
                     .retain(|_, (_, since)| time - *since < 600_000);
-                if c.pair_limits.len() >= 512 && !c.pair_limits.contains_key(&peer) {
+                if c.pair_limits.len() >= 512 && !c.pair_limits.contains_key(&peer_ip) {
                     return json_response(429, json!({"ok":false}), Some(headers), port);
                 }
-                let limit = c.pair_limits.entry(peer.clone()).or_insert((0, time));
+                let limit = c.pair_limits.entry(peer_ip.clone()).or_insert((0, time));
                 if limit.0 >= 5 {
                     return json_response(
                         429,
@@ -787,26 +1039,39 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                 let Some(device) = body["device"].as_str() else {
                     return json_response(400, json!({"ok":false}), Some(headers), port);
                 };
-                let device: String = device.chars().filter(|c| !c.is_control() && !matches!(c, '<' | '>' | '&')
-                    && !matches!(*c as u32, 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f)).take(40).collect();
-                let device = device.trim().to_owned();
-                let device = if device.is_empty() {
-                    "Celular".to_owned()
-                } else {
-                    device
-                };
-                use rand::RngCore;
-                let mut bytes = [0u8; 16];
-                rand::rng().fill_bytes(&mut bytes);
-                let id = hex::encode(bytes);
-                c.pair_requests.retain(|r| time < r.expires_at);
-                if c.pair_requests.len() >= 3 {
-                    c.pair_requests.remove(0);
+                if c.pair_requests
+                    .iter()
+                    .any(|r| r.ip == peer_ip && r.state == "pending")
+                {
+                    return json_response(
+                        429,
+                        json!({"ok":false,"error":"Ya hay una solicitud pendiente para este dispositivo"}),
+                        Some(headers),
+                        port,
+                    );
                 }
+                c.pair_requests
+                    .retain(|r| !(r.ip == peer_ip && r.state == "rejected"));
+                if c.pair_requests.len() >= 3 {
+                    return json_response(
+                        429,
+                        json!({"ok":false,"error":"Demasiadas solicitudes de vinculación pendientes"}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                let device = sanitize_pair_device(device);
+                use rand::{Rng, RngCore};
+                let mut bytes = [0u8; 16];
+                let mut rng = rand::rng();
+                rng.fill_bytes(&mut bytes);
+                let id = hex::encode(bytes);
+                let code = format!("{:06}", rng.random_range(100_000..1_000_000u32));
                 c.pair_requests.push(PairRequest {
                     id: id.clone(),
                     device: device.clone(),
-                    ip: peer,
+                    ip: peer_ip,
+                    code: code.clone(),
                     expires_at: time + 120_000,
                     state: "pending",
                 });
@@ -818,7 +1083,7 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                         &c.config.effective_value(),
                     );
                 }
-                json!({"ok":true,"id":id,"expiresAt":time + 120_000})
+                json!({"ok":true,"id":id,"code":code,"expiresAt":time + 120_000})
             }
             "/api/pair/approve" | "/api/pair/reject" => {
                 let id = body["id"].as_str().unwrap_or("");

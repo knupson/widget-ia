@@ -339,7 +339,37 @@
   }
 
   let pairRefreshBusy = false;
+  let lastPairExpandAt = 0;
   const seenPairIds = new Set();
+  function sanitizePairDevice(raw) {
+    const cleaned = String(raw || '')
+      .replace(/\d{1,3}(?:\.\d{1,3}){1,3}(?::\d+)?/g, '')
+      .replace(/[0-9a-fA-F]*:[0-9a-fA-F:]+/g, '')
+      .replace(/[()[\]<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40)
+      .trim();
+    return cleaned || 'Celular';
+  }
+  function updatePairCardLabel(card, request) {
+    const device = sanitizePairDevice(request.device);
+    const code = String(request.code || '');
+    const ip = String(request.ip || '');
+    const sig = `${device}|${code}|${ip}`;
+    if (card.dataset.sig === sig) return;
+    card.dataset.sig = sig;
+    const label = card.querySelector('.pair-label');
+    if (!label) return;
+    const prefix = document.createTextNode(`📱 ${device} pide vincularse — código `);
+    const codeEl = document.createElement('strong');
+    codeEl.className = 'pair-code';
+    codeEl.textContent = code;
+    const ipEl = document.createElement('span');
+    ipEl.className = 'pair-ip';
+    ipEl.textContent = ` (${ip})`;
+    label.replaceChildren(prefix, codeEl, ipEl);
+  }
   async function refreshPairRequests() {
     if (pairRefreshBusy || isAndroidApp || !['127.0.0.1', 'localhost'].includes(location.hostname)) return;
     pairRefreshBusy = true;
@@ -347,32 +377,56 @@
       const data = await apiGet('/api/pair/pending');
       const container = document.getElementById('pair-requests');
       if (!container) return;
-      container.replaceChildren();
       const pending = data.pairRequests || [];
-      // Un pedido nuevo abre el panel: en modo píldora la tarjeta no se ve.
+      // Un pedido nuevo abre el panel (máximo una vez cada 60 s): en modo píldora la tarjeta no se ve.
       const fresh = pending.some((r) => !seenPairIds.has(r.id));
       pending.forEach((r) => seenPairIds.add(r.id));
-      if (fresh && document.body.classList.contains('mode-pill')) {
+      const now = Date.now();
+      if (fresh && document.body.classList.contains('mode-pill') && now - lastPairExpandAt >= 60000) {
+        lastPairExpandAt = now;
         requestWindowMode('expanded');
       }
-      for (const request of pending) {
-        const card = document.createElement('div');
-        card.className = 'pair-request';
-        const label = document.createElement('span');
-        label.textContent = `📱 ${request.device} (${request.ip}) pide vincularse`;
-        card.append(label);
-        for (const [action, text] of [['approve', 'Aceptar'], ['reject', 'Rechazar']]) {
-          const button = document.createElement('button');
-          button.className = 'btn-copy';
-          button.textContent = text;
-          button.addEventListener('click', async () => {
-            card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-            await apiPost(`/api/pair/${action}`, { id: request.id });
-            await refreshPairRequests();
-          });
-          card.append(button);
+      const activeIds = new Set(pending.map((r) => String(r.id)));
+      for (const child of [...container.children]) {
+        if (!activeIds.has(child.dataset.pairId)) {
+          child.remove();
         }
-        container.append(card);
+      }
+      for (const request of pending) {
+        const id = String(request.id);
+        let card = [...container.children].find((el) => el.dataset.pairId === id);
+        if (!card) {
+          card = document.createElement('div');
+          card.className = 'pair-request';
+          card.dataset.pairId = id;
+          const label = document.createElement('span');
+          label.className = 'pair-label';
+          card.append(label);
+          for (const [action, text] of [['approve', 'Aceptar'], ['reject', 'Rechazar']]) {
+            const button = document.createElement('button');
+            button.className = 'btn-copy';
+            button.textContent = text;
+            if (action === 'approve') {
+              button.disabled = true;
+              setTimeout(() => {
+                if (!card.dataset.submitting) {
+                  button.disabled = false;
+                }
+              }, 2000);
+            }
+            button.addEventListener('click', async () => {
+              card.dataset.submitting = '1';
+              card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+              await apiPost(`/api/pair/${action}`, { id });
+              card.remove();
+              container.classList.toggle('hidden', !container.childElementCount);
+              await refreshPairRequests();
+            });
+            card.append(button);
+          }
+          container.append(card);
+        }
+        updatePairCardLabel(card, request);
       }
       container.classList.toggle('hidden', !container.childElementCount);
     } finally {

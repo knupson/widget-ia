@@ -67,7 +67,11 @@ public class MainActivity extends Activity {
 
         statusBadge = new TextView(this);
         statusBadge.setText("Conectando...");
-        statusBadge.setOnClickListener(v -> startPairing(false));
+        statusBadge.setOnClickListener(v -> {
+            if (ConfigStore.getAuthToken(this).isEmpty() || ConfigStore.needsPairing()) {
+                startPairing(false);
+            }
+        });
         statusBadge.setTextColor(Color.parseColor("#E09F3E"));
         statusBadge.setTextSize(10.5f);
         statusBadge.setSingleLine(true);
@@ -270,8 +274,15 @@ public class MainActivity extends Activity {
                 JSONObject body = new JSONObject().put("device", Build.MODEL);
                 JSONObject result = ConfigStore.pairJson(base, "/api/pair/request", body.toString());
                 final String id = result.getString("id");
-                if (!id.matches("[0-9a-f]{32}")) throw new Exception("Solicitud inválida");
-                runOnUiThread(() -> pollPairing(base, id, deadline));
+                final String code = result.getString("code");
+                if (!id.matches("[0-9a-f]{32}") || !code.matches("[0-9]{6}")) {
+                    throw new Exception("Solicitud inválida");
+                }
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    statusBadge.setText("Código: " + code + " — aprobá en la PC si coincide");
+                    pollPairing(base, id, deadline);
+                });
             } catch (Exception e) { finishPairing("No se pudo vincular. Tocá para reintentar"); }
         });
     }
@@ -305,12 +316,16 @@ public class MainActivity extends Activity {
                             connectAndLoad(null, true);
                             PulseWidgetProvider.requestImmediateUpdate(MainActivity.this);
                         });
-                    } else if ("pending".equals(state)) {
-                        runOnUiThread(() -> pollPairing(base, id, deadline));
+                    } else if ("rejected".equals(state)) {
+                        finishPairing("Solicitud rechazada. Tocá para vincular");
+                    } else if ("expired".equals(state)) {
+                        finishPairing("Solicitud vencida. Tocá para vincular");
                     } else {
-                        finishPairing("rejected".equals(state) ? "Solicitud rechazada. Tocá para vincular" : "Solicitud vencida. Tocá para vincular");
+                        runOnUiThread(() -> pollPairing(base, id, deadline));
                     }
-                } catch (Exception e) { finishPairing("No se pudo vincular. Tocá para reintentar"); }
+                } catch (Exception e) {
+                    runOnUiThread(() -> pollPairing(base, id, deadline));
+                }
             });
         }, Math.min(2000, Math.max(1, deadline - android.os.SystemClock.elapsedRealtime())));
     }

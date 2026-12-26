@@ -368,6 +368,23 @@ impl RemoteManager {
             }
         })
     }
+    pub fn is_own_ip(&self, peer_ip: std::net::Ipv4Addr) -> bool {
+        let list = if cfg!(test) {
+            self.inner.lock().addresses.clone()
+        } else {
+            system_addresses()
+        };
+        list.iter()
+            .filter_map(|v| v["address"].as_str())
+            .filter_map(|s| s.parse::<std::net::Ipv4Addr>().ok())
+            .any(|ip| ip == peer_ip)
+    }
+    #[cfg(test)]
+    pub fn set_addresses(&self, addresses: Vec<Value>) {
+        let mut inner = self.inner.lock();
+        inner.addresses = prioritize_addresses(addresses);
+        inner.addresses_at = now().max(1);
+    }
     pub(crate) fn addresses_with<F>(&self, time: i64, fetch: F) -> Vec<Value>
     where
         F: FnOnce() -> Vec<Value> + Send + 'static,

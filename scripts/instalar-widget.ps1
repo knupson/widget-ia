@@ -54,6 +54,12 @@ Start-Sleep -Milliseconds 300
 
 New-Item -ItemType Directory -Force $installDir | Out-Null
 Copy-Item $rel $exe -Force
+$repoApk = Join-Path $repo 'apk\ai-pulse.apk'
+if (Test-Path -LiteralPath $repoApk) {
+  $installApkDir = Join-Path $installDir 'apk'
+  New-Item -ItemType Directory -Force $installApkDir | Out-Null
+  Copy-Item -LiteralPath $repoApk -Destination (Join-Path $installApkDir 'ai-pulse.apk') -Force
+}
 Set-Content -LiteralPath (Join-Path $installDir 'aipulse-home.txt') -Value $repo -Encoding utf8NoBOM -NoNewline
 
 # Tarea programada y acceso directo apuntan al exe instalado; arrancan en la carpeta protegida.
