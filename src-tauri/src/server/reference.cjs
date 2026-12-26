@@ -27,13 +27,11 @@ class FrozenDate extends Date {
   constructor(...args) { super(...(args.length ? args : [now])); }
   static now() { return now; }
 }
-class Remote {
-  constructor({ config }) { this.config = config; this.ntfyConnected = false; }
-  getActiveRemoteSessions() { return []; }
-  getRemoteSetupSnippets() {
-    const c = this.config;
-    return { topic: c.ntfyTopic, relayUrl: `https://ntfy.sh/${c.ntfyTopic}`, directUrl: `http://TU_IP_LOCAL:${c.port}/api/remote/report`, localIps: [], bashRelayDaemon: '', psRelayOneLiner: '', claudeRemoteHookJson: '' };
-  }
+// Lógica real del relay; solamente los adaptadores y el envío saliente se aíslan.
+const remoteContext = { module: { exports: {} }, require, Buffer, console, Date: FrozenDate };
+vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../../../src/collectors/remoteManager.js'), 'utf8'), remoteContext);
+class Remote extends remoteContext.module.exports.RemoteManager {
+  getLocalNetworkAddresses() { return []; }
   sendOutboundAlertPush() {}
 }
 class Tunnel {

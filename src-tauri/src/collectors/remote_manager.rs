@@ -1,26 +1,802 @@
+use crate::services::runtime::js_number as number;
+use crate::{
+    config::{text, truthy},
+    services::runtime,
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use futures_util::StreamExt;
+use hmac::{Hmac, Mac};
+use parking_lot::Mutex;
 use serde_json::{json, Value};
+use sha2::Sha256;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::task::JoinHandle;
+
+const SKEW: i64 = 120000;
 #[derive(Default)]
-pub struct RemoteManager;
-impl RemoteManager {
-    // TODO(port): remoteManager.js
-    pub fn sessions(&self) -> Vec<Value> {
-        vec![]
+struct Backoff {
+    failures: u32,
+    next: i64,
+    inflight: bool,
+}
+#[derive(Default)]
+struct Inner {
+    sessions: Vec<Value>,
+    connected: bool,
+    replay: HashMap<String, i64>,
+    backoff: HashMap<String, Backoff>,
+    events: Vec<(Value, Value)>,
+    commands: Vec<Value>,
+    updates: Vec<(String, Value, bool)>,
+    addresses: Vec<Value>,
+    addresses_at: i64,
+}
+#[derive(Default)]
+pub struct RemoteManager {
+    inner: Arc<Mutex<Inner>>,
+    config: Arc<Mutex<Value>>,
+    ntfy: Option<JoinHandle<()>>,
+    ssh: Option<JoinHandle<()>>,
+    polls: Vec<JoinHandle<()>>,
+}
+fn now() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+fn string(v: &Value) -> String {
+    if v.is_null() {
+        String::new()
+    } else {
+        runtime::js_string(v)
     }
-    pub fn snippets(&self, config: &Value) -> Value {
-        let topic = config["ntfyTopic"].as_str().unwrap_or("TU_TOPICO_NTFY");
-        json!({"topic":topic,"relayUrl":format!("https://ntfy.sh/{topic}"),"directUrl":format!("http://TU_IP_LOCAL:{}/api/remote/report",config["port"]),"localIps":[],"bashRelayDaemon":"","psRelayOneLiner":"","claudeRemoteHookJson":""})
+}
+fn clean(v: &Value, max: usize) -> String {
+    // JS slice cuenta unidades UTF-16; from_utf16_lossy mantiene JSON válido en el borde de un par.
+    let s = string(v)
+        .chars()
+        .map(|c| {
+            if c <= '\u{1f}' || c == '\u{7f}' {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect::<String>();
+    runtime::utf16_slice(s.trim(), max)
+}
+fn pick(values: &[&Value]) -> Value {
+    values
+        .iter()
+        .find(|v| truthy(v))
+        .map(|v| (*v).clone())
+        .unwrap_or(Value::Null)
+}
+fn count(v: &Value) -> f64 {
+    number(v)
+        .filter(|n| n.is_finite() && *n > 0.)
+        .unwrap_or(0.)
+        .min(1e12)
+}
+fn num(n: f64) -> Value {
+    if n.is_finite() && n.fract() == 0. && n.abs() < 9e15 {
+        json!(n as i64)
+    } else {
+        json!(n)
+    }
+}
+fn topic_valid(s: &str) -> bool {
+    (8..=64).contains(&s.len())
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+pub fn canonical(cmd: &Value) -> String {
+    format!(
+        "v1|{}|{}|{}|{}|{}",
+        string(&cmd["type"]),
+        STANDARD.encode(string(&cmd["sessionId"])),
+        STANDARD.encode(string(&cmd["text"])),
+        STANDARD.encode(string(&cmd["quickAction"])),
+        runtime::js_string(&cmd["ts"])
+    )
+}
+fn verify(inner: &mut Inner, config: &Value, cmd: &Value, time: i64) -> bool {
+    let key = runtime::field(&config["remoteAuthToken"]);
+    let Some(ts) = cmd["ts"]
+        .as_f64()
+        .filter(|t| t.fract() == 0. && t.abs() <= 9007199254740991.)
+        .map(|t| t as i64)
+    else {
+        return false;
+    };
+    if key.is_empty()
+        || cmd["type"] != "remote_reply"
+        || !truthy(&cmd["sessionId"])
+        || (time as i128 - ts as i128).abs() > SKEW as i128
+    {
+        return false;
+    }
+    let Some(sig) = cmd["sig"]
+        .as_str()
+        .filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+    else {
+        return false;
+    };
+    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+    mac.update(canonical(cmd).as_bytes());
+    if mac.verify_slice(&hex::decode(sig).unwrap()).is_err() {
+        return false;
+    }
+    inner.replay.retain(|_, expires| *expires >= time);
+    let sig = sig.to_lowercase();
+    if inner.replay.contains_key(&sig) {
+        return false;
+    }
+    inner.replay.insert(sig, ts + SKEW);
+    true
+}
+fn ingest(inner: &mut Inner, p: &Value, transport: &str, time: i64) -> Value {
+    if !p.is_object() && !p.is_array() {
+        return Value::Null;
+    }
+    let host = clean(&pick(&[&p["host"], &p["hostname"], &json!("remoto")]), 64);
+    let host = if host.is_empty() {
+        "remoto".into()
+    } else {
+        host
+    };
+    let provider = clean(&pick(&[&p["provider"], &json!("claude")]), 16).to_lowercase();
+    let id = clean(
+        &pick(&[&p["sessionId"], &p["id"], &p["project"], &json!("default")]),
+        128,
+    );
+    let id = if id.is_empty() { "default".into() } else { id };
+    let full = format!("remote:{host}:{provider}:{id}");
+    let existing = inner
+        .sessions
+        .iter()
+        .find(|s| s["id"] == full)
+        .cloned()
+        .unwrap_or(Value::Null);
+    let state = pick(&[&p["state"], &json!("waiting_input")]);
+    let state = if p["event"] == "Stop" || p["event"] == "SubagentStop" || state == "idle" {
+        "waiting_input"
+    } else if p["event"] == "Notification"
+        || p["notificationType"] == "permission_prompt"
+        || state == "permission"
+    {
+        "waiting_approval"
+    } else if ["PreToolUse", "PostToolUse", "PreInvocation"]
+        .iter()
+        .any(|e| p["event"] == *e)
+        || state == "running"
+        || state == "working"
+    {
+        "running"
+    } else if state == "closed" {
+        "closed"
+    } else {
+        "waiting_input"
+    };
+    let workspace = clean(
+        &pick(&[&p["cwd"], &p["workspace"], &existing["workspace"]]),
+        260,
+    );
+    let project = pick(&[
+        &json!(clean(&p["projectName"], 80)),
+        &json!(workspace
+            .split(['\\', '/'])
+            .filter(|s| !s.is_empty())
+            .next_back()
+            .unwrap_or("")),
+        &existing["projectName"],
+        &json!(host),
+    ]);
+    let title = pick(&[
+        &json!(clean(&pick(&[&p["title"], &p["name"]]), 120)),
+        &existing["title"],
+        &json!(format!("{} @ {host}", provider.to_uppercase())),
+    ]);
+    let mut tokens = json!({});
+    let mut values = vec![];
+    for (k, alias) in [
+        ("input", "inputTokens"),
+        ("cacheRead", "cacheReadTokens"),
+        ("cacheWrite", "cacheWriteTokens"),
+        ("output", "outputTokens"),
+    ] {
+        let n = count(&pick(&[&p["tokens"][k], &p[alias], &existing["tokens"][k]]));
+        tokens[k] = num(n);
+        values.push(n);
+    }
+    tokens["total"] = num(count(&pick(&[
+        &p["tokens"]["total"],
+        &p["totalTokens"],
+        &num(values.iter().sum()),
+    ])));
+    tokens["effective"] =
+        num((values[0] + values[1] * 0.1 + values[2] * 2. + values[3] * 5.).round());
+    tokens["turns"] = num(number(&pick(&[
+        &p["turns"],
+        &if existing.is_null() {
+            json!(1)
+        } else {
+            existing["turns"].clone()
+        },
+    ]))
+    .unwrap_or(f64::NAN));
+    let turns = number(&pick(&[
+        &p["turns"],
+        &if existing.is_null() {
+            json!(1)
+        } else {
+            num(number(&existing["turns"]).unwrap_or(0.) + 1.)
+        },
+    ]))
+    .unwrap_or(f64::NAN);
+    let updated = number(&p["updatedAt"])
+        .filter(|n| *n != 0.)
+        .unwrap_or(time as f64)
+        .min(time as f64);
+    let session = json!({"id":full,"sessionId":id,"provider":if provider=="agy"{"agy"}else{"claude"},
+        "providerLabel":format!("{} Remoto ({host})",if provider=="agy"{"AGY"}else{"Claude"}),"surface":"remote","transport":transport,"remoteHost":host,
+        "isOpen":state!="closed","isRemote":true,"isSubagent":false,"state":state,"title":title,"projectName":project,"workspace":workspace,
+        "updatedAt":num(updated),"lastSeen":time,"turns":num(turns),"lastMessage":clean(&pick(&[&p["message"],&p["lastMessage"],&p["last_assistant_message"],&existing["lastMessage"]]),260),"currentAction":clean(&p["currentAction"],120),"tokens":tokens});
+    if existing.is_null() && inner.sessions.len() >= 200 {
+        if let Some(index) = inner
+            .sessions
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, s)| s["lastSeen"].as_i64().unwrap_or(0))
+            .map(|(i, _)| i)
+        {
+            inner.sessions.remove(index);
+        }
+    }
+    if let Some(s) = inner.sessions.iter_mut().find(|s| s["id"] == full) {
+        *s = session.clone();
+    } else {
+        inner.sessions.push(session.clone());
+    }
+    inner.events.push((session.clone(), existing));
+    session
+}
+pub fn resolve_ssh_key(raw: &Value, home: &Path) -> Result<PathBuf, String> {
+    let raw = string(raw);
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(PathBuf::new());
+    }
+    let raw = raw.strip_prefix(['\'', '"']).unwrap_or(raw);
+    let raw = raw.strip_suffix(['\'', '"']).unwrap_or(raw);
+    if raw.chars().any(|c| c <= '\u{1f}' || c == '\u{7f}') {
+        return Err("Ruta de clave SSH con caracteres de control".into());
+    }
+    if raw.starts_with('-') {
+        return Err("Ruta de clave SSH inválida".into());
+    }
+    let path = if raw.starts_with("~/") || raw.starts_with("~\\") {
+        home.join(&raw[2..])
+    } else {
+        PathBuf::from(raw)
+    };
+    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+    match std::fs::metadata(&path) {
+        Ok(m) if m.is_file() => Ok(path),
+        Ok(_) => Err("La ruta de la clave SSH no es un archivo".into()),
+        Err(_) => Err("La clave SSH no existe en la ruta indicada".into()),
+    }
+}
+impl RemoteManager {
+    pub fn configure(&self, config: &Value) {
+        *self.config.lock() = config.clone();
+    }
+    pub fn sessions(&self) -> Vec<Value> {
+        self.sessions_at(now())
+    }
+    pub fn sessions_at(&self, time: i64) -> Vec<Value> {
+        let mut inner = self.inner.lock();
+        inner
+            .sessions
+            .retain(|s| time - s["lastSeen"].as_i64().unwrap_or(0) <= 300000);
+        let mut list = inner.sessions.clone();
+        list.sort_by(|a, b| {
+            number(&b["updatedAt"])
+                .partial_cmp(&number(&a["updatedAt"]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        list
+    }
+    pub fn ingest(&mut self, p: &Value, transport: &str) -> Value {
+        self.ingest_at(p, transport, now())
+    }
+    pub fn ingest_at(&self, p: &Value, transport: &str, time: i64) -> Value {
+        ingest(&mut self.inner.lock(), p, transport, time)
+    }
+    pub fn remove(&mut self, id: &Value) {
+        self.inner.lock().sessions.retain(|s| s["id"] != *id);
     }
     pub fn ntfy_connected(&self) -> bool {
-        false
+        self.inner.lock().connected
     }
-    pub fn ingest(&mut self, _: &Value, _: &str) -> Value {
-        Value::Null
+    pub fn take_events(&self) -> Vec<(Value, Value)> {
+        std::mem::take(&mut self.inner.lock().events)
     }
-    pub fn remove(&mut self, _: &Value) {}
-    pub fn send_alert(&self, _: &Value, _: &str) {}
-    pub fn connect_ntfy(&mut self) {}
-    pub fn reset_ssh_backoff(&mut self) {}
-    pub fn poll_ssh(&mut self, _: bool) {}
-    pub fn start(&mut self) {}
-    pub fn stop(&mut self) {}
+    pub fn take_commands(&self) -> Vec<Value> {
+        std::mem::take(&mut self.inner.lock().commands)
+    }
+    pub fn take_updates(&self) -> Vec<(String, Value, bool)> {
+        std::mem::take(&mut self.inner.lock().updates)
+    }
+    pub fn snippets(&self, config: &Value) -> Value {
+        let ips = self.addresses();
+        let raw = string(&config["ntfyTopic"]);
+        let topic = if topic_valid(&raw) {
+            raw.as_str()
+        } else {
+            "TU_TOPICO_NTFY"
+        };
+        let ip = ips
+            .first()
+            .and_then(|i| i["address"].as_str())
+            .unwrap_or("TU_IP_LOCAL");
+        let mut result: Value = serde_json::from_str(include_str!("remote_snippets.json")).unwrap();
+        for v in result.as_object_mut().unwrap().values_mut() {
+            if let Some(s) = v.as_str() {
+                *v = json!(s
+                    .replace("AIPULSETOPIC", topic)
+                    .replace("AIPULSEIP", ip)
+                    .replace("AIPULSEPORT", &text(&config["port"])));
+            }
+        }
+        result["localIps"] = json!(ips);
+        result
+    }
+    fn addresses(&self) -> Vec<Value> {
+        let mut inner = self.inner.lock();
+        if !inner.addresses.is_empty() && now() - inner.addresses_at < 60000 {
+            return inner.addresses.clone();
+        }
+        // .NET expone los mismos adaptadores IPv4 que os.networkInterfaces().
+        #[cfg(not(test))]
+        {
+            let query = r#"$r=@();[System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()|ForEach-Object{$n=$_.Name;$_.GetIPProperties().UnicastAddresses|ForEach-Object{if($_.Address.AddressFamily -eq 'InterNetwork' -and -not [System.Net.IPAddress]::IsLoopback($_.Address)){$r+=@{interface=$n;address=$_.Address.ToString()}}}};ConvertTo-Json -InputObject @($r) -Compress"#;
+            let mut cmd = std::process::Command::new("powershell.exe");
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x08000000);
+            }
+            if let Ok(out) = cmd
+                .args(["-NoProfile", "-NonInteractive", "-Command", query])
+                .output()
+            {
+                if let Ok(Value::Array(list)) = serde_json::from_slice::<Value>(&out.stdout) {
+                    inner.addresses = prioritize_addresses(list);
+                }
+            }
+        }
+        inner.addresses_at = now();
+        inner.addresses.clone()
+    }
+    pub fn connect_ntfy(&mut self) {
+        if let Some(t) = self.ntfy.take() {
+            t.abort();
+        }
+        self.inner.lock().connected = false;
+        if runtime::sandbox() {
+            return;
+        }
+        let config = self.config.lock().clone();
+        let topic = string(&config["ntfyTopic"]).trim().to_owned();
+        if config["ntfyEnabled"] == false || !topic_valid(&topic) {
+            return;
+        }
+        let inner = self.inner.clone();
+        let config = self.config.clone();
+        self.ntfy = Some(tokio::spawn(async move {
+            let client = reqwest::Client::new();
+            loop {
+                let mut delay = 8000;
+                let response = tokio::time::timeout(
+                    Duration::from_millis(95000),
+                    client
+                        .get(format!("https://ntfy.sh/{topic}/json"))
+                        .header("Accept", "application/x-ndjson")
+                        .send(),
+                )
+                .await;
+                if let Ok(Ok(res)) = response {
+                    if res.status() == 200 {
+                        {
+                            let mut i = inner.lock();
+                            i.connected = true;
+                            i.addresses_at = 0;
+                        }
+                        let mut stream = res.bytes_stream();
+                        let mut buffer = Vec::new();
+                        loop {
+                            match tokio::time::timeout(Duration::from_millis(95000), stream.next())
+                                .await
+                            {
+                                Ok(Some(Ok(chunk))) => {
+                                    buffer.extend(chunk);
+                                    while let Some(end) = buffer.iter().position(|c| *c == b'\n') {
+                                        let line = buffer.drain(..=end).collect::<Vec<_>>();
+                                        if let Ok(evt) = serde_json::from_slice::<Value>(&line) {
+                                            process_ntfy(
+                                                &mut inner.lock(),
+                                                &config.lock(),
+                                                &evt,
+                                                now(),
+                                            );
+                                        }
+                                    }
+                                }
+                                Err(_) => {
+                                    delay = 2000;
+                                    break;
+                                }
+                                _ => break,
+                            }
+                        }
+                    }
+                }
+                inner.lock().connected = false;
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+        }));
+    }
+    pub fn start(&mut self) {
+        self.connect_ntfy();
+        if runtime::sandbox() || self.ssh.is_some() {
+            return;
+        }
+        let inner = self.inner.clone();
+        let config = self.config.clone();
+        self.ssh = Some(tokio::spawn(async move {
+            let started = tokio::time::Instant::now();
+            let mut interval = tokio::time::interval_at(
+                started + Duration::from_secs(20),
+                Duration::from_secs(20),
+            );
+            let mut jobs = tokio::task::JoinSet::new();
+            tokio::time::sleep_until(started + Duration::from_secs(3)).await;
+            jobs.spawn(poll_hosts(inner.clone(), config.clone(), false));
+            loop {
+                tokio::select! {
+                    _=interval.tick()=>{jobs.spawn(poll_hosts(inner.clone(),config.clone(),false));},
+                    _=jobs.join_next(),if !jobs.is_empty()=>{},
+                }
+            }
+        }));
+    }
+
+    pub fn poll_ssh(&mut self, force: bool) {
+        if runtime::sandbox() {
+            return;
+        }
+        let inner = self.inner.clone();
+        let config = self.config.clone();
+        self.polls.retain(|t| !t.is_finished());
+        self.polls.push(tokio::spawn(async move {
+            poll_hosts(inner, config, force).await;
+        }));
+    }
+    pub fn reset_ssh_backoff(&mut self) {
+        self.inner.lock().backoff.clear();
+    }
+    pub fn send_alert(&self, alert: &Value, url: &str) {
+        if runtime::sandbox() {
+            return;
+        }
+        let cfg = self.config.lock().clone();
+        if let Some((topic, headers, body)) = outbound_push(&cfg, alert, url) {
+            tokio::spawn(async move {
+                let mut req = reqwest::Client::new().post(format!("https://ntfy.sh/{topic}"));
+                for (k, v) in headers {
+                    req = req.header(k, v);
+                }
+                let _ = req.body(body).send().await;
+            });
+        }
+    }
+    pub fn stop(&mut self) {
+        if let Some(t) = self.ntfy.take() {
+            t.abort();
+        }
+        if let Some(t) = self.ssh.take() {
+            t.abort();
+        }
+        for t in self.polls.drain(..) {
+            t.abort();
+        }
+        let mut inner = self.inner.lock();
+        inner.connected = false;
+        for state in inner.backoff.values_mut() {
+            state.inflight = false;
+        }
+    }
 }
+impl Drop for RemoteManager {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+fn process_ntfy(inner: &mut Inner, config: &Value, evt: &Value, time: i64) {
+    if evt["event"] != "message" || !truthy(&evt["message"]) {
+        return;
+    }
+    if evt["title"] == "AI Pulse 4G Listo"
+        || evt["tags"]
+            .as_array()
+            .is_some_and(|a| a.contains(&json!("ai_pulse_outbound")))
+    {
+        return;
+    }
+    let p=serde_json::from_str::<Value>(evt["message"].as_str().unwrap_or("")).unwrap_or_else(|_|json!({"host":pick(&[&evt["title"],&json!("CLI Remoto")]),"state":"waiting_input","message":evt["message"]}));
+    if truthy(&p["__fromAiPulseServer"]) {
+        return;
+    }
+    if p["type"] == "remote_reply" {
+        if verify(inner, config, &p, time) {
+            inner.commands.push(p);
+        }
+        return;
+    }
+    ingest(inner, &p, "ntfy", time);
+}
+pub fn prioritize_addresses(list: Vec<Value>) -> Vec<Value> {
+    let mut result = vec![];
+    for mut addr in list {
+        let ip = addr["address"].as_str().unwrap_or("");
+        if ip.starts_with("169.254.") {
+            continue;
+        }
+        let name = addr["interface"].as_str().unwrap_or("").to_lowercase();
+        let virtual_ = [
+            "vethernet",
+            "wsl",
+            "docker",
+            "hyper-v",
+            "virtual",
+            "vbox",
+            "vmware",
+        ]
+        .iter()
+        .any(|n| name.contains(n));
+        addr["priority"] = json!(if virtual_ {
+            3
+        } else if ip.starts_with("192.168.") {
+            0
+        } else if ip.starts_with("10.") {
+            1
+        } else {
+            2
+        });
+        result.push(addr);
+    }
+    result.sort_by_key(|a| a["priority"].as_i64().unwrap_or(0));
+    result
+}
+fn outbound_push(
+    cfg: &Value,
+    a: &Value,
+    url: &str,
+) -> Option<(String, Vec<(&'static str, String)>, String)> {
+    let topic = string(&cfg["ntfyTopic"]).trim().to_owned();
+    if a.is_null()
+        || truthy(&a["isRemote"])
+        || cfg["ntfyEnabled"] == false
+        || cfg["ntfyPushLocalAlerts"] == false
+        || !topic_valid(&topic)
+    {
+        return None;
+    }
+    let include = cfg["ntfyIncludeText"] == true;
+    let approval = a["alertType"] == "waiting_approval";
+    let bonus = a["alertType"] == "quota_reset";
+    let prefix = if bonus {
+        "🎁 Cuota"
+    } else if approval {
+        "⚠️ Permiso"
+    } else {
+        "✅ Lista"
+    };
+    let label = string(&pick(&[&a["providerLabel"], &a["provider"]]));
+    let raw = format!(
+        "{prefix} [{label}]{}",
+        if include && truthy(&a["projectName"]) {
+            format!(" {}", string(&a["projectName"]))
+        } else {
+            String::new()
+        }
+    )
+    .trim()
+    .to_owned();
+    let title = raw
+        .chars()
+        .filter(|c| (' '..='~').contains(c))
+        .collect::<String>()
+        .trim()
+        .to_owned();
+    let mut headers = vec![
+        (
+            "Title",
+            if title.is_empty() {
+                "AI Pulse Alert".into()
+            } else {
+                title
+            },
+        ),
+        ("Priority", if approval { "high" } else { "default" }.into()),
+        (
+            "Tags",
+            format!(
+                "{},ai_pulse_outbound",
+                if approval {
+                    "warning"
+                } else {
+                    "white_check_mark"
+                }
+            ),
+        ),
+    ];
+    if !url.is_empty() {
+        headers.push((
+            "Click",
+            format!(
+                "{url}/?session={}",
+                urlencoding::encode(&string(&a["sessionId"]))
+            ),
+        ));
+    }
+    let body = if include {
+        format!("{raw}\n{}\n{}", string(&a["title"]), string(&a["message"]))
+            .trim()
+            .to_owned()
+    } else {
+        if bonus {
+            "Cuota"
+        } else if approval {
+            "Permiso"
+        } else {
+            "Lista"
+        }
+        .into()
+    };
+    Some((topic, headers, body))
+}
+async fn poll_hosts(inner: Arc<Mutex<Inner>>, config: Arc<Mutex<Value>>, force: bool) {
+    if runtime::sandbox() {
+        return;
+    }
+    let hosts = config.lock()["sshHosts"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mut tasks = tokio::task::JoinSet::new();
+    for host in hosts {
+        if truthy(&host["enabled"]) && truthy(&host["target"]) {
+            tasks.spawn(poll_host(inner.clone(), host, force));
+        }
+    }
+    while tasks.join_next().await.is_some() {}
+}
+async fn poll_host(inner: Arc<Mutex<Inner>>, host: Value, force: bool) {
+    let target = string(&host["target"]).trim().to_owned();
+    let error = if target.starts_with('-')
+        || !regex::Regex::new(r"^[a-zA-Z0-9._-]+(@[a-zA-Z0-9._-]+)?$")
+            .unwrap()
+            .is_match(&target)
+    {
+        Some("Formato de host/usuario SSH inválido".to_owned())
+    } else {
+        None
+    };
+    let key = resolve_ssh_key(&host["keyPath"], &dirs::home_dir().unwrap_or_default());
+    if let Some(error) = error.or_else(|| key.as_ref().err().cloned()) {
+        inner.lock().updates.push((
+            target,
+            json!({"lastStatus":"error","lastError":error}),
+            false,
+        ));
+        return;
+    }
+    {
+        let mut i = inner.lock();
+        let state = i.backoff.entry(target.clone()).or_default();
+        if state.inflight || (!force && state.next > now()) {
+            return;
+        }
+        state.inflight = true;
+    }
+    let mut cmd = runtime::command("ssh");
+    cmd.args([
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=5",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+    ]);
+    if let Some(port) = number(&host["port"]).filter(|n| n.fract() == 0. && *n > 0. && *n <= 65535.)
+    {
+        cmd.args(["-p", &(port as u16).to_string()]);
+    }
+    let key = key.unwrap();
+    if !key.as_os_str().is_empty() {
+        cmd.arg("-i").arg(key);
+    }
+    let probe = format!(
+        "echo {} | base64 -d | /bin/sh",
+        STANDARD.encode(include_str!("ssh_probe.sh"))
+    );
+    cmd.args(["--", &target, &probe]);
+    let result = runtime::output(&mut cmd, 8000).await;
+    apply_ssh_result(&mut inner.lock(), &host, target, result, now());
+}
+fn apply_ssh_result(
+    i: &mut Inner,
+    host: &Value,
+    target: String,
+    result: Result<String, String>,
+    time: i64,
+) {
+    let state = i.backoff.entry(target.clone()).or_default();
+    state.inflight = false;
+    match result {
+        Err(error) => {
+            state.failures += 1;
+            state.next = time
+                + match state.failures {
+                    1 => 20000,
+                    2 => 60000,
+                    3 => 180000,
+                    _ => 300000,
+                };
+            let next = state.next;
+            let err = error
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .next_back()
+                .unwrap_or("Error de conexión SSH")
+                .chars()
+                .take(160)
+                .collect::<String>();
+            i.updates.push((
+                target,
+                json!({"lastStatus":"error","lastError":err,"nextRetryAt":next}),
+                true,
+            ));
+        }
+        Ok(out) => {
+            state.failures = 0;
+            state.next = time + 20000;
+            i.updates.push((
+                target.clone(),
+                json!({"lastStatus":"ok","lastError":"","lastCheckedAt":time,"nextRetryAt":null}),
+                true,
+            ));
+            let name = pick(&[&host["label"], &json!(target)]);
+            i.sessions
+                .retain(|s| !(s["transport"] == "ssh" && s["remoteHost"] == name));
+            for line in out.lines().filter(|l| l.trim().starts_with('{')) {
+                if let Ok(obj) = serde_json::from_str::<Value>(line.trim()) {
+                    let agy = obj["provider"] == "agy";
+                    let p = json!({"host":name,"provider":if agy{"agy"}else{"claude"},"sessionId":pick(&[&obj["sessionId"],&json!(if truthy(&obj["pid"]){text(&obj["pid"])}else{"ssh".into()})]),
+                        "title":pick(&[&obj["title"],&obj["name"],&json!(if agy{"Sesión AGY SSH"}else{"Sesión Claude SSH"})]),"projectName":name,
+                        "cwd":pick(&[&obj["cwd"],&json!(format!("ssh://{target}"))]),"state":pick(&[&obj["state"],&json!(if obj["status"]=="idle"{"waiting_input"}else{"running"})]),
+                        "updatedAt":pick(&[&obj["updatedAt"],&json!(time)]),"turns":pick(&[&obj["turns"],&json!(1)]),"message":pick(&[&obj["message"],&json!(format!("Monitoreado por SSH ({target})"))]),"tokens":obj["tokens"]});
+                    ingest(i, &p, "ssh", time);
+                }
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests;

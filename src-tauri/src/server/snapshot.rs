@@ -290,6 +290,9 @@ impl Core {
     }
     pub fn refresh(&mut self, force: bool, now: i64) -> Value {
         self.last_poll = now;
+        self.remote.configure(&self.config.value);
+        self.tunnel.configure(&self.config.value);
+        self.service_events(now);
         let agy = self
             .agy
             .collect(&self.config.value, &self.hook_overrides, now);
@@ -299,8 +302,13 @@ impl Core {
         let codex = self
             .codex
             .collect(&self.config.value, &self.hook_overrides, now);
-        self.thresholds.notify("claude", &claude.quota, now);
-        self.thresholds.notify("codex", &codex.quota, now);
+        let mut threshold_alerts = self.thresholds.notify("claude", &claude.quota, now);
+        threshold_alerts.extend(self.thresholds.notify("codex", &codex.quota, now));
+        if let Some(cb) = &self.on_alert {
+            for alert in threshold_alerts {
+                cb(&alert, &self.config.value);
+            }
+        }
         let reset = &claude.quota["lastReset"];
         if truthy(&reset["id"]) {
             if truthy(&self.config.value["lastNotifiedResetId"])

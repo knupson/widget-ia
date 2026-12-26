@@ -11,6 +11,8 @@ fn fixture() -> (tempfile::TempDir, AppState) {
     .unwrap();
     cfg.update_config(&json!({"remoteAuthToken":"test-token","ntfyTopic":"test-topic","sshHosts":[{"target":"server","keyPath":"C:/secret/key"}]}));
     let mut c = Core::new(cfg, false);
+    c.hooks = HooksManager::at(&dir.path().join("hooks"), dir.path());
+    c.tunnel = TunnelManager::new(dir.path());
     c.agy = Box::new(AgyCollector::at(dir.path().join("agy")));
     c.codex = Box::new(CodexCollector::at(dir.path().join("codex")));
     c.claude = Box::new(ClaudeCollector::at(
@@ -697,6 +699,8 @@ async fn ephemeral_listener_and_busy_port_without_handover() {
     let cfg = s.read().await.config.clone();
     let isolated_core = |cfg| {
         let mut core = Core::new(cfg, false);
+        core.hooks = HooksManager::at(&dir.path().join("hooks"), dir.path());
+        core.tunnel = TunnelManager::new(dir.path());
         core.agy = Box::new(AgyCollector::at(dir.path().join("agy")));
         core.codex = Box::new(CodexCollector::at(dir.path().join("codex")));
         core.claude = Box::new(ClaudeCollector::at(
@@ -879,10 +883,31 @@ async fn endpoints_usage_history_projects_and_session_messages_integrados() {
             at - 60_000,
         );
     }
-    let hist = value(request(&state, "GET", "/api/usage/history?range=1h", false, &[], "").await).await;
+    let hist =
+        value(request(&state, "GET", "/api/usage/history?range=1h", false, &[], "").await).await;
     assert_eq!(hist["range"], "1h");
     assert_eq!(hist["samples"].as_array().unwrap().len(), 1);
     assert_eq!(hist["series"][0]["points"][0]["p"].as_f64(), Some(42.5));
 
     state.write().await.stop();
+}
+
+#[test]
+fn ntfy_reply_requires_exact_open_session_without_provider_fallback() {
+    let snapshot = json!({"sessions":[{"id":"claude:a","sessionId":"a","provider":"claude","isOpen":false},{"id":"claude:b","sessionId":"b","provider":"claude","isOpen":true}]});
+    assert!(remote_command_payload(&snapshot, &json!({"sessionId":"a","text":"hola"})).is_none());
+    assert!(
+        remote_command_payload(&snapshot, &json!({"sessionId":"unknown","text":"hola"})).is_none()
+    );
+    assert!(remote_command_payload(&snapshot, &json!({"sessionId":"b"})).is_none());
+    assert_eq!(
+        remote_command_payload(&snapshot, &json!({"sessionId":"b","quickAction":"approve"}))
+            .unwrap()["id"],
+        "claude:b"
+    );
+    assert_eq!(
+        remote_command_payload(&snapshot, &json!({"sessionId":"claude:b","text":"seguí"})).unwrap()
+            ["text"],
+        "seguí"
+    );
 }

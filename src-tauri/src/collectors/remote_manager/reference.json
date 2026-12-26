@@ -1,0 +1,906 @@
+[
+  {
+    "payload": null,
+    "transport": "http",
+    "time": 1800000000000,
+    "expected": null
+  },
+  {
+    "payload": {},
+    "transport": "http",
+    "time": 1800000000001,
+    "expected": {
+      "id": "remote:remoto:claude:default",
+      "sessionId": "default",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (remoto)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "remoto",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "CLAUDE @ remoto",
+      "projectName": "remoto",
+      "workspace": "",
+      "updatedAt": 1800000000001,
+      "lastSeen": 1800000000001,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "  srv\u0000\nX ",
+      "provider": "AGY",
+      "sessionId": "a",
+      "cwd": "/tmp/project/",
+      "state": "working",
+      "tokens": {
+        "input": 12,
+        "cacheRead": 25,
+        "cacheWrite": 6,
+        "output": 3
+      }
+    },
+    "transport": "http",
+    "time": 1800000000002,
+    "expected": {
+      "id": "remote:srv  X:agy:a",
+      "sessionId": "a",
+      "provider": "agy",
+      "providerLabel": "AGY Remoto (srv  X)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "srv  X",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "running",
+      "title": "AGY @ srv  X",
+      "projectName": "project",
+      "workspace": "/tmp/project/",
+      "updatedAt": 1800000000002,
+      "lastSeen": 1800000000002,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 12,
+        "cacheRead": 25,
+        "cacheWrite": 6,
+        "output": 3,
+        "total": 46,
+        "effective": 42,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "srv  X",
+      "provider": "agy",
+      "sessionId": "a",
+      "event": "Stop",
+      "tokens": {
+        "input": 0
+      },
+      "message": " hola\n mundo "
+    },
+    "transport": "http",
+    "time": 1800000000003,
+    "expected": {
+      "id": "remote:srv  X:agy:a",
+      "sessionId": "a",
+      "provider": "agy",
+      "providerLabel": "AGY Remoto (srv  X)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "srv  X",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "AGY @ srv  X",
+      "projectName": "project",
+      "workspace": "/tmp/project/",
+      "updatedAt": 1800000000003,
+      "lastSeen": 1800000000003,
+      "turns": 2,
+      "lastMessage": "hola  mundo",
+      "currentAction": "",
+      "tokens": {
+        "input": 12,
+        "cacheRead": 25,
+        "cacheWrite": 6,
+        "output": 3,
+        "total": 46,
+        "effective": 42,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "srv  X",
+      "provider": "agy",
+      "sessionId": "a",
+      "notificationType": "permission_prompt",
+      "updatedAt": 1900000000000
+    },
+    "transport": "http",
+    "time": 1800000000004,
+    "expected": {
+      "id": "remote:srv  X:agy:a",
+      "sessionId": "a",
+      "provider": "agy",
+      "providerLabel": "AGY Remoto (srv  X)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "srv  X",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_approval",
+      "title": "AGY @ srv  X",
+      "projectName": "project",
+      "workspace": "/tmp/project/",
+      "updatedAt": 1800000000004,
+      "lastSeen": 1800000000004,
+      "turns": 3,
+      "lastMessage": "hola  mundo",
+      "currentAction": "",
+      "tokens": {
+        "input": 12,
+        "cacheRead": 25,
+        "cacheWrite": 6,
+        "output": 3,
+        "total": 46,
+        "effective": 42,
+        "turns": 2
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "srv  X",
+      "provider": "agy",
+      "sessionId": "a",
+      "state": "closed",
+      "turns": 4
+    },
+    "transport": "http",
+    "time": 1800000000005,
+    "expected": {
+      "id": "remote:srv  X:agy:a",
+      "sessionId": "a",
+      "provider": "agy",
+      "providerLabel": "AGY Remoto (srv  X)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "srv  X",
+      "isOpen": false,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "closed",
+      "title": "AGY @ srv  X",
+      "projectName": "project",
+      "workspace": "/tmp/project/",
+      "updatedAt": 1800000000005,
+      "lastSeen": 1800000000005,
+      "turns": 4,
+      "lastMessage": "hola  mundo",
+      "currentAction": "",
+      "tokens": {
+        "input": 12,
+        "cacheRead": 25,
+        "cacheWrite": 6,
+        "output": 3,
+        "total": 46,
+        "effective": 42,
+        "turns": 4
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "other",
+      "id": "0",
+      "state": "idle",
+      "provider": "codex",
+      "tokens": {
+        "input": -2,
+        "cacheRead": "15",
+        "output": 1000000000000000
+      }
+    },
+    "transport": "http",
+    "time": 1800000000006,
+    "expected": {
+      "id": "remote:other:codex:0",
+      "sessionId": "0",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (other)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "other",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "CODEX @ other",
+      "projectName": "other",
+      "workspace": "",
+      "updatedAt": 1800000000006,
+      "lastSeen": 1800000000006,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 15,
+        "cacheWrite": 0,
+        "output": 1000000000000,
+        "total": 1000000000000,
+        "effective": 5000000000002,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "other",
+      "id": "1",
+      "state": "permission",
+      "provider": "codex",
+      "tokens": {
+        "input": -2,
+        "cacheRead": "15",
+        "output": 1000000000000000
+      }
+    },
+    "transport": "http",
+    "time": 1800000000007,
+    "expected": {
+      "id": "remote:other:codex:1",
+      "sessionId": "1",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (other)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "other",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_approval",
+      "title": "CODEX @ other",
+      "projectName": "other",
+      "workspace": "",
+      "updatedAt": 1800000000007,
+      "lastSeen": 1800000000007,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 15,
+        "cacheWrite": 0,
+        "output": 1000000000000,
+        "total": 1000000000000,
+        "effective": 5000000000002,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "other",
+      "id": "2",
+      "state": "working",
+      "provider": "codex",
+      "tokens": {
+        "input": -2,
+        "cacheRead": "15",
+        "output": 1000000000000000
+      }
+    },
+    "transport": "http",
+    "time": 1800000000008,
+    "expected": {
+      "id": "remote:other:codex:2",
+      "sessionId": "2",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (other)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "other",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "running",
+      "title": "CODEX @ other",
+      "projectName": "other",
+      "workspace": "",
+      "updatedAt": 1800000000008,
+      "lastSeen": 1800000000008,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 15,
+        "cacheWrite": 0,
+        "output": 1000000000000,
+        "total": 1000000000000,
+        "effective": 5000000000002,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "other",
+      "id": "3",
+      "state": "running",
+      "provider": "codex",
+      "tokens": {
+        "input": -2,
+        "cacheRead": "15",
+        "output": 1000000000000000
+      }
+    },
+    "transport": "http",
+    "time": 1800000000009,
+    "expected": {
+      "id": "remote:other:codex:3",
+      "sessionId": "3",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (other)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "other",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "running",
+      "title": "CODEX @ other",
+      "projectName": "other",
+      "workspace": "",
+      "updatedAt": 1800000000009,
+      "lastSeen": 1800000000009,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 15,
+        "cacheWrite": 0,
+        "output": 1000000000000,
+        "total": 1000000000000,
+        "effective": 5000000000002,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "other",
+      "id": "4",
+      "state": "closed",
+      "provider": "codex",
+      "tokens": {
+        "input": -2,
+        "cacheRead": "15",
+        "output": 1000000000000000
+      }
+    },
+    "transport": "http",
+    "time": 1800000000010,
+    "expected": {
+      "id": "remote:other:codex:4",
+      "sessionId": "4",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (other)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "other",
+      "isOpen": false,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "closed",
+      "title": "CODEX @ other",
+      "projectName": "other",
+      "workspace": "",
+      "updatedAt": 1800000000010,
+      "lastSeen": 1800000000010,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 15,
+        "cacheWrite": 0,
+        "output": 1000000000000,
+        "total": 1000000000000,
+        "effective": 5000000000002,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "other",
+      "id": "5",
+      "state": "invalid",
+      "provider": "codex",
+      "tokens": {
+        "input": -2,
+        "cacheRead": "15",
+        "output": 1000000000000000
+      }
+    },
+    "transport": "http",
+    "time": 1800000000011,
+    "expected": {
+      "id": "remote:other:codex:5",
+      "sessionId": "5",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (other)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "other",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "CODEX @ other",
+      "projectName": "other",
+      "workspace": "",
+      "updatedAt": 1800000000011,
+      "lastSeen": 1800000000011,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 15,
+        "cacheWrite": 0,
+        "output": 1000000000000,
+        "total": 1000000000000,
+        "effective": 5000000000002,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "events",
+      "sessionId": "0",
+      "event": "Stop",
+      "state": "permission"
+    },
+    "transport": "http",
+    "time": 1800000000012,
+    "expected": {
+      "id": "remote:events:claude:0",
+      "sessionId": "0",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (events)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "events",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "CLAUDE @ events",
+      "projectName": "events",
+      "workspace": "",
+      "updatedAt": 1800000000012,
+      "lastSeen": 1800000000012,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "events",
+      "sessionId": "1",
+      "event": "SubagentStop",
+      "state": "permission"
+    },
+    "transport": "http",
+    "time": 1800000000013,
+    "expected": {
+      "id": "remote:events:claude:1",
+      "sessionId": "1",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (events)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "events",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "CLAUDE @ events",
+      "projectName": "events",
+      "workspace": "",
+      "updatedAt": 1800000000013,
+      "lastSeen": 1800000000013,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "events",
+      "sessionId": "2",
+      "event": "Notification",
+      "state": "permission"
+    },
+    "transport": "http",
+    "time": 1800000000014,
+    "expected": {
+      "id": "remote:events:claude:2",
+      "sessionId": "2",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (events)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "events",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_approval",
+      "title": "CLAUDE @ events",
+      "projectName": "events",
+      "workspace": "",
+      "updatedAt": 1800000000014,
+      "lastSeen": 1800000000014,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "events",
+      "sessionId": "3",
+      "event": "PreToolUse",
+      "state": "permission"
+    },
+    "transport": "http",
+    "time": 1800000000015,
+    "expected": {
+      "id": "remote:events:claude:3",
+      "sessionId": "3",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (events)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "events",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_approval",
+      "title": "CLAUDE @ events",
+      "projectName": "events",
+      "workspace": "",
+      "updatedAt": 1800000000015,
+      "lastSeen": 1800000000015,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "events",
+      "sessionId": "4",
+      "event": "PostToolUse",
+      "state": "permission"
+    },
+    "transport": "http",
+    "time": 1800000000016,
+    "expected": {
+      "id": "remote:events:claude:4",
+      "sessionId": "4",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (events)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "events",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_approval",
+      "title": "CLAUDE @ events",
+      "projectName": "events",
+      "workspace": "",
+      "updatedAt": 1800000000016,
+      "lastSeen": 1800000000016,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "events",
+      "sessionId": "5",
+      "event": "PreInvocation",
+      "state": "permission"
+    },
+    "transport": "http",
+    "time": 1800000000017,
+    "expected": {
+      "id": "remote:events:claude:5",
+      "sessionId": "5",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (events)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "events",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_approval",
+      "title": "CLAUDE @ events",
+      "projectName": "events",
+      "workspace": "",
+      "updatedAt": 1800000000017,
+      "lastSeen": 1800000000017,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "sessionId": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+      "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+      "cwd": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+      "currentAction": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": {
+        "input": "bad",
+        "cacheRead": 3
+      },
+      "totalTokens": 99,
+      "updatedAt": -12
+    },
+    "transport": "http",
+    "time": 1800000000018,
+    "expected": {
+      "id": "remote:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:claude:ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+      "sessionId": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+      "projectName": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "workspace": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "updatedAt": -12,
+      "lastSeen": 1800000000018,
+      "turns": 1,
+      "lastMessage": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+      "currentAction": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 3,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 99,
+        "effective": 0,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "white",
+      "provider": " ",
+      "sessionId": " ",
+      "turns": "nonnumeric",
+      "tokens": {
+        "total": 0
+      }
+    },
+    "transport": "http",
+    "time": 1800000000019,
+    "expected": {
+      "id": "remote:white::default",
+      "sessionId": "default",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (white)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "white",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": " @ white",
+      "projectName": "white",
+      "workspace": "",
+      "updatedAt": 1800000000019,
+      "lastSeen": 1800000000019,
+      "turns": null,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 0,
+        "effective": 0,
+        "turns": null
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": "servidor-á",
+      "title": "Sesión de código 🎁",
+      "message": "sí, continuá",
+      "tokens": {
+        "input": true
+      }
+    },
+    "transport": "http",
+    "time": 1800000000020,
+    "expected": {
+      "id": "remote:servidor-á:claude:default",
+      "sessionId": "default",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto (servidor-á)",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "servidor-á",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "Sesión de código 🎁",
+      "projectName": "servidor-á",
+      "workspace": "",
+      "updatedAt": 1800000000020,
+      "lastSeen": 1800000000020,
+      "turns": 1,
+      "lastMessage": "sí, continuá",
+      "currentAction": "",
+      "tokens": {
+        "input": 1,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 1,
+        "effective": 1,
+        "turns": 1
+      }
+    }
+  },
+  {
+    "payload": {
+      "host": {
+        "obj": 1
+      },
+      "title": [
+        "a",
+        null,
+        "b"
+      ],
+      "tokens": {
+        "input": "0x10"
+      }
+    },
+    "transport": "http",
+    "time": 1800000000021,
+    "expected": {
+      "id": "remote:[object Object]:claude:default",
+      "sessionId": "default",
+      "provider": "claude",
+      "providerLabel": "Claude Remoto ([object Object])",
+      "surface": "remote",
+      "transport": "http",
+      "remoteHost": "[object Object]",
+      "isOpen": true,
+      "isRemote": true,
+      "isSubagent": false,
+      "state": "waiting_input",
+      "title": "a,,b",
+      "projectName": "[object Object]",
+      "workspace": "",
+      "updatedAt": 1800000000021,
+      "lastSeen": 1800000000021,
+      "turns": 1,
+      "lastMessage": "",
+      "currentAction": "",
+      "tokens": {
+        "input": 16,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "total": 16,
+        "effective": 16,
+        "turns": 1
+      }
+    }
+  }
+]

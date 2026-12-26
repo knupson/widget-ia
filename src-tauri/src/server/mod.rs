@@ -73,19 +73,27 @@ impl Core {
         let (events, _) = broadcast::channel(128);
         let (shutdown, _) = watch::channel(false);
         let lan_exposed = !loopback(config.value["bindHost"].as_str().unwrap_or("127.0.0.1"));
+        let remote = RemoteManager::default();
+        remote.configure(&config.value);
+        // __dirname del JS apunta al árbol de la aplicación, incluso con AIPULSE_HOME aparte.
+        let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        let hooks = HooksManager::new(resources);
+        let tunnel = TunnelManager::new(resources);
         Self {
             config,
             claude: Box::new(ClaudeCollector::default()),
             agy: Box::new(AgyCollector::default()),
             codex: Box::new(CodexCollector::default()),
-            remote: RemoteManager,
-            tunnel: TunnelManager,
-            hooks: HooksManager,
-            processes: ProcessCounter,
+            remote,
+            tunnel,
+            hooks,
+            processes: ProcessCounter::default(),
             projects: ProjectUsage::default(),
             history: UsageHistory::default(),
-            thresholds: QuotaThresholds,
-            fullscreen: FullscreenWatcher,
+            thresholds: QuotaThresholds::default(),
+            fullscreen: FullscreenWatcher::default(),
             conversation: ConversationReader::default(),
             responder: RemoteResponder,
             focuser: WindowFocuser,
@@ -113,10 +121,40 @@ impl Core {
     pub fn stop(&mut self) {
         self.codex.stop();
         self.processes.stop();
+        self.fullscreen.stop();
         self.remote.stop();
         self.tunnel.stop(&self.config.value);
         self.projects.stop();
         let _ = self.shutdown.send(true);
+    }
+    pub fn service_events(&mut self, time: i64) -> bool {
+        let events = self.remote.take_events();
+        let updates = self.remote.take_updates();
+        let changed = !events.is_empty() || !updates.is_empty() || self.tunnel.take_changed();
+        for (session, previous) in events {
+            let state = session["state"].as_str().unwrap_or("");
+            if ["waiting_input", "waiting_approval"].contains(&state)
+                && previous["state"] != session["state"]
+            {
+                self.alert(&session, state, &Value::Null, time);
+            }
+        }
+        for (target, fields, persist) in updates {
+            if let Some(hosts) = self.config.value["sshHosts"].as_array_mut() {
+                for host in hosts
+                    .iter_mut()
+                    .filter(|h| h["target"].as_str().unwrap_or("").trim() == target)
+                {
+                    for (k, v) in fields.as_object().unwrap() {
+                        host[k] = v.clone();
+                    }
+                }
+                if persist {
+                    self.config.save();
+                }
+            }
+        }
+        changed
     }
     pub fn renderer_visible(&self) -> bool {
         self.is_renderer_visible
@@ -509,6 +547,9 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                         port,
                     );
                 }
+                let cfg = c.config.value.clone();
+                c.remote.configure(&cfg);
+                c.tunnel.configure(&cfg);
                 if prev["ntfyTopic"] != c.config.value["ntfyTopic"]
                     || prev["ntfyEnabled"] != c.config.value["ntfyEnabled"]
                 {
@@ -585,7 +626,9 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                 if let Some(id) = body["id"].as_str() {
                     c.unread.remove(id);
                 }
-                let result = c.focuser.focus(&body).await;
+                drop(c);
+                let result = WindowFocuser.focus(&body).await;
+                c = state.write().await;
                 if let Some(cb) = &c.on_window_control {
                     cb(&json!({"action":"ensureTopmost"}));
                 }
@@ -601,7 +644,8 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                 if let Some(id) = payload["id"].as_str() {
                     c.unread.remove(id);
                 }
-                let result = c.responder.reply(&payload).await;
+                drop(c);
+                let result = RemoteResponder.reply(&payload).await;
                 let st = state.clone();
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(450)).await;
@@ -777,6 +821,25 @@ fn handle_hook(c: &mut Core, body: &Value) {
         }
     }
 }
+fn remote_command_payload(snapshot: &Value, cmd: &Value) -> Option<Value> {
+    if !truthy(&cmd["text"]) && !truthy(&cmd["quickAction"]) {
+        return None;
+    }
+    let id = crate::services::runtime::field(&cmd["sessionId"]);
+    let mut target = snapshot["sessions"]
+        .as_array()?
+        .iter()
+        .find(|s| {
+            truthy(&s["isOpen"])
+                && (s["id"].as_str() == Some(id.as_str())
+                    || s["sessionId"].as_str() == Some(id.as_str()))
+        })?
+        .clone();
+    target["text"] = cmd["text"].clone();
+    target["quickAction"] = cmd["quickAction"].clone();
+    Some(target)
+}
+
 fn reply_payload(snap: &Value, body: &Value) -> Value {
     let raw = text(&fallback(
         &body["sessionId"],
@@ -930,13 +993,25 @@ pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
         let st = state.clone();
         let mut rx = shutdown.subscribe();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(2500));
+            let mut interval = tokio::time::interval(Duration::from_millis(250));
             interval.tick().await;
             loop {
                 tokio::select! {_=rx.changed()=>break,_=interval.tick()=>{
                     let mut c=st.write().await;
+                    for cmd in c.remote.take_commands() {
+                        if let Some(target)=remote_command_payload(&c.snapshot,&cmd) {
+                            let command_state=st.clone();
+                            tokio::spawn(async move {
+                                RemoteResponder.reply(&target).await;
+                                command_state.write().await.unread.remove(target["id"].as_str().unwrap_or(""));
+                                tokio::time::sleep(Duration::from_millis(500)).await;
+                                command_state.write().await.refresh(true,now());
+                            });
+                        }
+                    }
+                    let changed=c.service_events(now());
                     let interval=c.poll_interval();
-                    let time=now();if time-c.last_poll>=interval-100 {c.refresh(false,time);}
+                    let time=now();if changed || time-c.last_poll>=interval-100 {c.refresh(changed,time);}
                 }}
             }
         });
