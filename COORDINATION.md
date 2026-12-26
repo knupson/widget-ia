@@ -81,3 +81,7 @@ Responsable: sesión Codex en proto/tauri. Reserva cerrada: main.rs, preload.rs,
 ## Codex - tarea 13 del port Rust (2026-12-26)
 
 Responsable: sesión Codex actual. Alcance: endurecimiento de config, entorno, hijos, autenticación, hooks y handover en src-tauri; src/public/app.js; PORT.md. Reserva cerrada. Sin commits por pedido explícito. Validación: 190 tests offline (167 de biblioteca y 23 del ejecutable), build release offline y node --check OK, target externo heredado. No se ejecutó la GUI ni una consola realmente elevada. Políticas de elevación inyectadas en tests.
+
+## Codex — tarea 14 (2026-12-26)
+
+Responsable: sesión Codex actual. Reserva cerrada: server/mod.rs y tests.rs, main.rs (texto de notificación), config.rs (ACL inyectable en pruebas), UI pública, Android, build-android-apk.js, SECURITY.md y PORT.md. Vinculación por aprobación, sin secretos en APK. Sin commits por pedido explícito. Validación: 197 tests offline (174 de biblioteca y 23 del ejecutable), release offline, node --check de ambos JS y compilación Android Java 8 sin firma OK. Target externo heredado. No se ejecutaron la GUI ni un celular real, ni se generó un APK firmado; no se probó una consola elevada real.
