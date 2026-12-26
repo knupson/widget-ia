@@ -123,17 +123,7 @@ public class MainActivity extends Activity {
         cm.setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onReceivedHttpError(WebView view, android.webkit.WebResourceRequest request,
-                    android.webkit.WebResourceResponse response) {
-                if (!pairing && response.getStatusCode() == 401
-                        && request.getUrl().toString().startsWith(loadedBaseUrl + "/")) {
-                    statusBadge.setText("Vincular con la PC");
-                    startPairing(true);
-                }
-            }
-        });
+        webView.setWebViewClient(new WebViewClient());
 
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
