@@ -14,6 +14,41 @@ const SHELL_CLASSES: [&str; 8] = [
     "Windows.UI.Core.CoreWindow",
     "ForegroundStaging",
 ];
+pub fn is_shell_class(class: &str) -> bool {
+    SHELL_CLASSES.contains(&class)
+}
+
+/// Decisión de main.js independiente de las ventanas nativas.
+#[derive(Debug, PartialEq)]
+pub struct VisibilityDecision {
+    pub hidden: bool,
+    pub hide: bool,
+    pub reveal: bool,
+    pub enforce_topmost: bool,
+    pub update_menu: bool,
+}
+pub struct ForegroundState {
+    pub fullscreen: bool,
+    pub foreign: bool,
+    pub same_monitor: bool,
+    pub changed: bool,
+}
+pub fn evaluate_visibility(
+    auto_hide: bool,
+    hidden: bool,
+    manual: bool,
+    fg: ForegroundState,
+) -> VisibilityDecision {
+    let should_hide = auto_hide && fg.fullscreen && fg.foreign && fg.same_monitor;
+    VisibilityDecision {
+        hidden: should_hide,
+        hide: should_hide && !hidden,
+        reveal: !should_hide && hidden && !manual,
+        // Restaurar el HUD reaplica topmost incluso si ahora el foreground es el widget.
+        enforce_topmost: !should_hide && !manual && (hidden || (fg.changed && fg.foreign)),
+        update_menu: should_hide != hidden,
+    }
+}
 pub fn covers_monitor(rect: [i32; 4], monitor: [i32; 4], maximized: bool) -> bool {
     rect[0] <= monitor[0] + 2
         && rect[1] <= monitor[1] + 2
@@ -40,7 +75,7 @@ pub fn foreground() -> Value {
         let mut class = [0u16; 128];
         let len = GetClassNameW(hwnd, &mut class);
         let class = String::from_utf16_lossy(&class[..len.max(0) as usize]);
-        if SHELL_CLASSES.contains(&class.as_str()) {
+        if is_shell_class(&class) {
             return Value::Null;
         }
         let mut mon = r;
@@ -75,15 +110,14 @@ impl FullscreenWatcher {
     pub fn start(&mut self, callback: impl Fn(Value) + Send + Sync + 'static) {
         self.stop();
         self.task = Some(tokio::spawn(async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_millis(2500));
             let mut last = None;
             loop {
-                interval.tick().await;
                 let info = foreground();
                 if last.as_ref() != Some(&info) {
                     callback(info.clone());
                     last = Some(info);
                 }
+                tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
             }
         }));
     }
@@ -101,6 +135,85 @@ impl Drop for FullscreenWatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn foreground_filters_all_shell_classes_and_preserves_application_classes() {
+        for class in [
+            "Progman",
+            "WorkerW",
+            "Shell_TrayWnd",
+            "Shell_SecondaryTrayWnd",
+            "MultitaskingViewFrame",
+            "XamlExplorerHostIslandWindow",
+            "Windows.UI.Core.CoreWindow",
+            "ForegroundStaging",
+        ] {
+            assert!(is_shell_class(class));
+        }
+        assert!(!is_shell_class("Chrome_WidgetWin_1"));
+        assert!(!is_shell_class("CASCADIA_HOSTING_WINDOW_CLASS"));
+    }
+    #[test]
+    fn fullscreen_sequence_preserves_manual_hide_and_only_hides_own_monitor() {
+        let foreground = |same_monitor| ForegroundState {
+            fullscreen: true,
+            foreign: true,
+            same_monitor,
+            changed: true,
+        };
+        assert_eq!(
+            evaluate_visibility(true, false, false, foreground(true)),
+            VisibilityDecision {
+                hidden: true,
+                hide: true,
+                reveal: false,
+                enforce_topmost: false,
+                update_menu: true
+            }
+        );
+        let other_monitor = evaluate_visibility(true, false, false, foreground(false));
+        assert!(!other_monitor.hidden);
+        assert!(other_monitor.enforce_topmost);
+        let restored = evaluate_visibility(false, true, false, foreground(true));
+        assert!(restored.reveal);
+        assert!(restored.enforce_topmost);
+        assert!(restored.update_menu);
+        let manual = evaluate_visibility(false, true, true, foreground(true));
+        assert!(!manual.reveal);
+        assert!(!manual.enforce_topmost);
+        assert!(!manual.hidden);
+        let own = evaluate_visibility(
+            true,
+            false,
+            false,
+            ForegroundState {
+                foreign: false,
+                ..foreground(true)
+            },
+        );
+        assert!(!own.hidden);
+        assert!(!own.enforce_topmost);
+        let unchanged = evaluate_visibility(true, true, false, foreground(true));
+        assert!(unchanged.hidden);
+        assert!(!unchanged.hide);
+        assert!(!unchanged.update_menu);
+    }
+    #[test]
+    fn foreground_changes_enforce_topmost_only_after_actual_change() {
+        let fg = ForegroundState {
+            fullscreen: false,
+            foreign: true,
+            same_monitor: true,
+            changed: false,
+        };
+        assert!(!evaluate_visibility(true, false, false, fg).enforce_topmost);
+        let fg = ForegroundState {
+            fullscreen: false,
+            foreign: true,
+            same_monitor: true,
+            changed: true,
+        };
+        assert!(evaluate_visibility(true, false, false, fg).enforce_topmost);
+    }
     #[test]
     fn matches_csharp_tolerance_maximization_and_secondary_monitor() {
         assert!(covers_monitor(

@@ -69,6 +69,42 @@ async fn value(r: Response<Body>) -> Value {
 }
 
 #[tokio::test]
+async fn shell_callbacks_can_persist_without_retaining_backend_lock() {
+    let (dir, state) = fixture();
+    let weak = Arc::downgrade(&state);
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = calls.clone();
+    state.write().await.on_window_control = Some(Arc::new(move |body| {
+        let state = weak.upgrade().unwrap();
+        let mut core = state
+            .try_write()
+            .expect("el shell necesita el backend libre");
+        seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(mode) = body["mode"].as_str() {
+            core.config
+                .update_config(&json!({"fixtureMode":mode,"windowPosition":{"x":10,"y":20}}));
+        }
+        json!({"ok":true,"mode":core.config.value["fixtureMode"]})
+    }));
+    let response = request(
+        &state,
+        "POST",
+        "/api/window/control",
+        false,
+        &[],
+        json!({"mode":"expanded"}).to_string(),
+    )
+    .await;
+    assert_eq!(value(response).await, json!({"ok":true,"mode":"expanded"}));
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.path().join("fixture.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["windowPosition"], json!({"x":10,"y":20}));
+    request(&state, "POST", "/api/sessions/focus", false, &[], "{}").await;
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
 async fn state_compact_and_sanitization() {
     let (_dir, s) = fixture();
     let r = request(&s, "GET", "/api/state", false, &[], "").await;

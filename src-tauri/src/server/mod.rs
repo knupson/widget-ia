@@ -629,9 +629,14 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                 drop(c);
                 let result = WindowFocuser.focus(&body).await;
                 c = state.write().await;
-                if let Some(cb) = &c.on_window_control {
-                    cb(&json!({"action":"ensureTopmost"}));
+                let callback = c.on_window_control.clone();
+                drop(c);
+                if let Some(cb) = callback {
+                    let _ =
+                        tokio::task::spawn_blocking(move || cb(&json!({"action":"ensureTopmost"})))
+                            .await;
                 }
+                c = state.write().await;
                 c.refresh(true, now());
                 result
             }
@@ -665,12 +670,21 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
                 c.refresh(true, now());
                 json!({"ok":true,"alert":alert})
             }
-            "/api/window/control" => c
-                .on_window_control
-                .as_ref()
-                .map(|cb| cb(&body))
-                .filter(truthy)
-                .unwrap_or_else(|| json!({"ok":true})),
+            "/api/window/control" => {
+                let callback = c.on_window_control.clone();
+                // El shell puede persistir posición antes de devolver el modo. No retener
+                // el lock del backend mientras el hilo nativo atiende el pedido.
+                drop(c);
+                if let Some(cb) = callback {
+                    tokio::task::spawn_blocking(move || cb(&body))
+                        .await
+                        .ok()
+                        .filter(truthy)
+                        .unwrap_or_else(|| json!({"ok":true}))
+                } else {
+                    json!({"ok":true})
+                }
+            }
             "/api/admin/handover" => {
                 if !valid {
                     return json_response(

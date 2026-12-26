@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AI Pulse (Tauri proto)",
+  "productName": "AI Pulse Widget",
   "identifier": "com.knupson.aipulse.tauriproto",
   "build": { "frontendDist": "dist" },
   "app": {
