@@ -18,6 +18,17 @@ fn fixture() -> (tempfile::TempDir, AppState) {
         dir.path().join("desktop"),
         dir.path().join("data"),
     ));
+    c.history = UsageHistory::at(dir.path().join("data/usage-history.json"));
+    c.projects = ProjectUsage::at(
+        dir.path().join("home/.claude/projects"),
+        dir.path().join("codex/sessions"),
+        Some(dir.path().join("data/project-usage-cache.json")),
+    );
+    c.conversation = ConversationReader::at(
+        dir.path().join("home"),
+        dir.path().join("agy"),
+        dir.path().join("desktop"),
+    );
     (dir, Arc::new(RwLock::new(c)))
 }
 async fn request(
@@ -693,6 +704,17 @@ async fn ephemeral_listener_and_busy_port_without_handover() {
             dir.path().join("desktop"),
             dir.path().join("data"),
         ));
+        core.history = UsageHistory::at(dir.path().join("data/usage-history.json"));
+        core.projects = ProjectUsage::at(
+            dir.path().join("home/.claude/projects"),
+            dir.path().join("codex/sessions"),
+            Some(dir.path().join("data/project-usage-cache.json")),
+        );
+        core.conversation = ConversationReader::at(
+            dir.path().join("home"),
+            dir.path().join("agy"),
+            dir.path().join("desktop"),
+        );
         core
     };
     let running = start(isolated_core(cfg.clone())).await.unwrap();
@@ -773,5 +795,94 @@ async fn collector_agy_real_llega_a_estado_analitica_y_compacto() {
     assert_eq!(compact["quotas"]["agy5hTokens"], 2300.);
     assert_eq!(compact["quotas"]["agyEstimated"], true);
     assert!(compact["quotas"]["agy5hPct"].is_null());
+    state.write().await.stop();
+}
+
+#[tokio::test]
+async fn endpoints_usage_history_projects_and_session_messages_integrados() {
+    let (dir, state) = fixture();
+    let at = now();
+    let stamp = chrono::DateTime::from_timestamp_millis(at)
+        .unwrap()
+        .to_rfc3339();
+
+    let claude_proj = dir.path().join("home/.claude/projects/demo-slug");
+    std::fs::create_dir_all(&claude_proj).unwrap();
+    let sess_jsonl = claude_proj.join("sess-xyz.jsonl");
+    let lines = [
+        json!({
+            "type": "user",
+            "uuid": "u-10",
+            "cwd": "E:/Repositorios/demo",
+            "timestamp": stamp,
+            "message": { "content": "Probando integración" }
+        }),
+        json!({
+            "type": "assistant",
+            "uuid": "a-10",
+            "cwd": "E:/Repositorios/demo",
+            "requestId": "req-10",
+            "timestamp": stamp,
+            "message": {
+                "id": "msg-10",
+                "model": "claude-sonnet-4-6",
+                "content": [{ "type": "text", "text": "Todo en orden" }],
+                "usage": {
+                    "input_tokens": 1_000_000,
+                    "output_tokens": 0,
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 0
+                }
+            }
+        }),
+    ];
+    std::fs::write(
+        &sess_jsonl,
+        lines.iter().map(|v| format!("{v}\n")).collect::<String>(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.path().join("codex/sessions")).unwrap();
+
+    // 1. Mensajes de conversación
+    let msgs = value(
+        request(
+            &state,
+            "GET",
+            "/api/sessions/messages?id=claude:sess-xyz",
+            false,
+            &[],
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(msgs["ok"], true);
+    assert_eq!(msgs["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(msgs["messages"][0]["text"], "Probando integración");
+    assert_eq!(msgs["messages"][1]["text"], "Todo en orden");
+
+    // 2. Uso por proyecto (esperar refresh del worker y consultar endpoint)
+    state.read().await.projects.refresh(true, at).await;
+    let proj = value(request(&state, "GET", "/api/usage/projects", false, &[], "").await).await;
+    assert_eq!(proj["computing"], false);
+    assert_eq!(proj["projects"].as_array().unwrap().len(), 1);
+    assert_eq!(proj["projects"][0]["name"], "demo");
+    assert_eq!(proj["totals"]["tokens"]["total"], 1_000_000);
+    assert_eq!(proj["totals"]["estimatedCostUsd"].as_f64(), Some(3.0));
+
+    // 3. Historial de cuota
+    {
+        let c = state.write().await;
+        c.history.record(
+            &json!({ "available": true, "stale": false, "fiveHourPct": 42.5, "sevenDayPct": 15.0 }),
+            &Value::Null,
+            at - 60_000,
+        );
+    }
+    let hist = value(request(&state, "GET", "/api/usage/history?range=1h", false, &[], "").await).await;
+    assert_eq!(hist["range"], "1h");
+    assert_eq!(hist["samples"].as_array().unwrap().len(), 1);
+    assert_eq!(hist["series"][0]["points"][0]["p"].as_f64(), Some(42.5));
+
     state.write().await.stop();
 }

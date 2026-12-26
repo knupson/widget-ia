@@ -16,7 +16,7 @@ mod jsonl;
 mod quota;
 #[cfg(test)]
 mod tests;
-mod v8;
+pub(crate) mod v8;
 
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;

@@ -251,7 +251,7 @@ impl Decoder<'_> {
         })
     }
 }
-pub(super) fn decode(bytes: &[u8]) -> Option<Value> {
+pub(crate) fn decode(bytes: &[u8]) -> Option<Value> {
     Decoder {
         bytes,
         pos: 0,
