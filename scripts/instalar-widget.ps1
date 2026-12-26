@@ -6,12 +6,13 @@ param([switch]$SinCompilar)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $repo 'AI Pulse Widget.exe'
-$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repo 'src-tauri\target' }
+# Ruta fija (no se toma de variables de entorno: este paso corre elevado).
+$target = Join-Path $repo 'src-tauri\target'
 $rel = Join-Path $target 'release\ai-pulse.exe'
 
 if (-not $SinCompilar) {
   Push-Location (Join-Path $repo 'src-tauri')
-  try { cargo build --release; if ($LASTEXITCODE) { throw "cargo build falló ($LASTEXITCODE)" } } finally { Pop-Location }
+  try { cargo build --release --target-dir $target; if ($LASTEXITCODE) { throw "cargo build falló ($LASTEXITCODE)" } } finally { Pop-Location }
 }
 if (-not (Test-Path $rel)) { throw "No existe $rel" }
 
