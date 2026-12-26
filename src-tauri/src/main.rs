@@ -1299,6 +1299,7 @@ fn notification_text(alert: &Value) -> (String, String) {
     let field = |k: &str| alert[k].as_str().unwrap_or("undefined");
     let kind = field("alertType");
     let title = match kind {
+        "pair_request" => field("title").to_owned(),
         "quota_threshold" => format!("⚠️ {}", field("title")),
         "quota_reset" => format!(
             "🎁 {}",
@@ -1745,7 +1746,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 let alert=action.notification().and_then(|n|n.extra().get("aipulse")).cloned().unwrap_or(Value::Null);
                 dispatch(&notification_handle,move|a|{
                     if let Some(w)=a.get_webview_window("main"){show_window(&w);change_mode(&a,"expanded");let _=w.set_focus();}
-                    if !alert.is_null()&&alert["alertType"]!="quota_threshold"&&alert["alertType"]!="quota_reset"{
+                    if !alert.is_null()&&alert["alertType"]!="quota_threshold"&&alert["alertType"]!="quota_reset"&&alert["alertType"]!="pair_request"{
                         tauri::async_runtime::spawn(async move{ai_pulse::services::window_focuser::WindowFocuser.focus(&json!({"id":alert["sessionId"],"provider":alert["provider"],"workspace":alert["workspace"],"title":alert["title"]})).await;});
                     }
                 });

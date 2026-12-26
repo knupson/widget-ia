@@ -33,6 +33,10 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private WebView webView;
     private TextView statusBadge;
+    private static boolean autoPairAttempted;
+    private boolean pairing;
+    private boolean destroyed;
+    private final android.os.Handler pairHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private String loadedBaseUrl = "";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
@@ -63,6 +67,7 @@ public class MainActivity extends Activity {
 
         statusBadge = new TextView(this);
         statusBadge.setText("Conectando...");
+        statusBadge.setOnClickListener(v -> startPairing(false));
         statusBadge.setTextColor(Color.parseColor("#E09F3E"));
         statusBadge.setTextSize(10.5f);
         statusBadge.setSingleLine(true);
@@ -118,7 +123,17 @@ public class MainActivity extends Activity {
         cm.setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onReceivedHttpError(WebView view, android.webkit.WebResourceRequest request,
+                    android.webkit.WebResourceResponse response) {
+                if (!pairing && response.getStatusCode() == 401
+                        && request.getUrl().toString().startsWith(loadedBaseUrl + "/")) {
+                    statusBadge.setText("Vincular con la PC");
+                    startPairing(true);
+                }
+            }
+        });
 
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -177,6 +192,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
+        pairHandler.removeCallbacksAndMessages(null);
         executor.shutdownNow();
         if (webView != null) {
             webView.destroy();
@@ -199,6 +216,11 @@ public class MainActivity extends Activity {
     }
 
     private void connectAndLoad(final String sessionId, final boolean forceReloadWeb) {
+        if (destroyed || pairing) return;
+        if (ConfigStore.getAuthToken(this).isEmpty()) {
+            statusBadge.setText("Vincular con la PC");
+            return;
+        }
         executor.execute(() -> {
             String raw = ConfigStore.fetchCompactJsonWithFallback(MainActivity.this);
             if (raw != null) {
@@ -218,6 +240,12 @@ public class MainActivity extends Activity {
             final boolean isOk = raw != null;
 
             runOnUiThread(() -> {
+                if (destroyed || pairing) return;
+                if (ConfigStore.needsPairing()) {
+                    statusBadge.setText("Vincular con la PC");
+                    startPairing(true);
+                    return;
+                }
                 if (targetUrl.isEmpty()) {
                     statusBadge.setText("⛔ Base no permitida (usá https o IP privada)");
                     statusBadge.setTextColor(Color.parseColor("#F87171"));
@@ -239,6 +267,72 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void startPairing(boolean automatic) {
+        if (destroyed || pairing) return;
+        if (automatic && autoPairAttempted) return;
+        if (automatic) autoPairAttempted = true;
+        pairing = true;
+        statusBadge.setText("Aprobá en la PC…");
+        final String base = ConfigStore.getLanBase(this);
+        final long deadline = android.os.SystemClock.elapsedRealtime() + 120_000L;
+        executor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject().put("device", Build.MODEL);
+                JSONObject result = ConfigStore.pairJson(base, "/api/pair/request", body.toString());
+                final String id = result.getString("id");
+                if (!id.matches("[0-9a-f]{32}")) throw new Exception("Solicitud inválida");
+                runOnUiThread(() -> pollPairing(base, id, deadline));
+            } catch (Exception e) { finishPairing("No se pudo vincular. Tocá para reintentar"); }
+        });
+    }
+
+    private void pollPairing(final String base, final String id, final long deadline) {
+        if (destroyed) return;
+        if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+            finishPairing("Solicitud vencida. Tocá para vincular");
+            return;
+        }
+        pairHandler.postDelayed(() -> {
+            if (destroyed) return;
+            if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+                finishPairing("Solicitud vencida. Tocá para vincular");
+                return;
+            }
+            executor.execute(() -> {
+                try {
+                    JSONObject result = ConfigStore.pairJson(base, "/api/pair/status?id=" + id, null);
+                    String state = result.optString("state");
+                    if ("approved".equals(state)) {
+                        String token = result.getString("token");
+                        if (token.isEmpty()) throw new Exception("Falta el token");
+                        String lan = result.optString("lanBase", "");
+                        ConfigStore.saveConfig(MainActivity.this, lan.isEmpty() ? base : lan,
+                                result.optString("tunnelBase", ""), token, result.getString("ntfyTopic"));
+                        runOnUiThread(() -> {
+                            if (destroyed) return;
+                            pairing = false;
+                            loadedBaseUrl = "";
+                            connectAndLoad(null, true);
+                            PulseWidgetProvider.requestImmediateUpdate(MainActivity.this);
+                        });
+                    } else if ("pending".equals(state)) {
+                        runOnUiThread(() -> pollPairing(base, id, deadline));
+                    } else {
+                        finishPairing("rejected".equals(state) ? "Solicitud rechazada. Tocá para vincular" : "Solicitud vencida. Tocá para vincular");
+                    }
+                } catch (Exception e) { finishPairing("No se pudo vincular. Tocá para reintentar"); }
+            });
+        }, Math.min(2000, Math.max(1, deadline - android.os.SystemClock.elapsedRealtime())));
+    }
+
+    private void finishPairing(final String message) {
+        runOnUiThread(() -> {
+            if (destroyed) return;
+            pairing = false;
+            statusBadge.setText(message);
+        });
+    }
+
     private void showConnectionDialog() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -257,13 +351,12 @@ public class MainActivity extends Activity {
         etTunnel.setText(ConfigStore.getTunnelBase(this));
         box.addView(etTunnel);
 
-        final EditText etToken = new EditText(this);
-        etToken.setHint("Token de Acceso Remoto");
-        etToken.setInputType(InputType.TYPE_CLASS_TEXT);
-        etToken.setText(ConfigStore.getAuthToken(this));
-        box.addView(etToken);
+        TextView pairAction = new TextView(this);
+        pairAction.setText("Vincular con la PC");
+        pairAction.setPadding(0, dp(12), 0, dp(12));
+        box.addView(pairAction);
 
-        new AlertDialog.Builder(this)
+        final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Conexión con tu PC")
                 .setView(box)
                 .setPositiveButton("Guardar y Conectar", (d, w) -> {
@@ -271,16 +364,23 @@ public class MainActivity extends Activity {
                             MainActivity.this,
                             etLan.getText().toString(),
                             etTunnel.getText().toString(),
-                            etToken.getText().toString());
+                            ConfigStore.getAuthToken(MainActivity.this));
                     loadedBaseUrl = "";
                     connectAndLoad(null, true);
                 })
                 .setNeutralButton("⬇️ Actualizar APK", (d, w) -> downloadApkUpdate())
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+        pairAction.setOnClickListener(v -> {
+            ConfigStore.saveConfig(MainActivity.this, etLan.getText().toString(),
+                    etTunnel.getText().toString(), ConfigStore.getAuthToken(MainActivity.this));
+            dialog.dismiss();
+            startPairing(false);
+        });
+        dialog.show();
     }
 
-    /** /api/apk exige el token por header: el navegador no puede mandarlo, DownloadManager sí. */
+    /** Por LAN el APK se descarga sin token; el túnel exige autenticación. */
     private void downloadApkUpdate() {
         String base = ConfigStore.getLastActiveBase(this);
         if (base == null || base.isEmpty()) {
@@ -289,7 +389,8 @@ public class MainActivity extends Activity {
         }
         try {
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(base + "/api/apk"));
-            req.addRequestHeader("Authorization", "Bearer " + ConfigStore.getAuthToken(this));
+            String token = ConfigStore.getAuthToken(this);
+            if (!token.isEmpty()) req.addRequestHeader("Authorization", "Bearer " + token);
             req.setTitle("AI Pulse – actualización");
             req.setMimeType("application/vnd.android.package-archive");
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);

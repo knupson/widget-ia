@@ -8,13 +8,17 @@
 
 ### 1. Servidor local y `bindHost`
 - El servidor (`src-tauri/src/server/`) escucha en `bindHost`. Si el `config.json` no tiene `bindHost`, el valor es **`127.0.0.1`** (sólo loopback). El código **nunca** reescribe `bindHost` a `0.0.0.0` por su cuenta.
-- Escuchar en la LAN requiere que **vos** escribas `"bindHost": "0.0.0.0"` (o una IP) en `config.json`. Al arrancar con una IP no loopback, el servidor deja un aviso en consola. En ese modo, cualquier cliente de la LAN necesita token (ver punto 2).
+- Escuchar en la LAN requiere que **vos** escribas `"bindHost": "0.0.0.0"` (o una IP) en `config.json`. Al arrancar con una IP no loopback, el servidor deja un aviso en consola. En ese modo, los clientes de la LAN necesitan token, salvo la vinculación por aprobación y la descarga del APK (ver puntos 2 y 7).
 - El túnel Cloudflare (si lo activás) siempre apunta a `http://127.0.0.1:<port>`, sin importar `bindHost`.
 
 ### 2. Autenticación
 El widget instalado corre **elevado** (tiene que enfocar y escribir en un Windows Terminal elevado) y los demás procesos de tu usuario no. Por eso ningún pedido local puede actuar sin token, aunque venga de `127.0.0.1`.
-- **Toda petición `/api/` que modifica algo (POST/PUT/DELETE/PATCH) exige token, también desde loopback.** Lo mismo `GET /api/sessions/messages` (contenido de conversaciones) y todo lo que devuelva el token o un QR de emparejamiento.
-- Única excepción: `POST /api/hooks/event`, que usan los hooks de Claude y AGY (`src/scripts/local-hook.mjs`, sin token). Sólo se acepta desde loopback, **sin** `Origin` ni `Sec-Fetch-Site` (una página web abierta en el navegador sí los manda y queda rechazada), con cuerpo de hasta 16 KiB y un máximo de 200 estados guardados. Sólo registra eventos: no enfoca, no responde ni cambia la configuración. Los avisos de permiso que llegan sólo por esta vía se muestran como «no verificado».
+- **Toda petición `/api/` que modifica algo (POST/PUT/DELETE/PATCH) exige token, también desde loopback.** Lo mismo `GET /api/sessions/messages` (contenido de conversaciones) y todo lo que devuelva datos sensibles, salvo el canje de una solicitud de vinculación previamente aprobada.
+- Excepción para hooks: `POST /api/hooks/event`, que usan los hooks de Claude y AGY (`src/scripts/local-hook.mjs`, sin token). Sólo se acepta desde loopback, **sin** `Origin` ni `Sec-Fetch-Site` (una página web abierta en el navegador sí los manda y queda rechazada), con cuerpo de hasta 16 KiB y un máximo de 200 estados guardados. Sólo registra eventos: no enfoca, no responde ni cambia la configuración. Los avisos de permiso que llegan sólo por esta vía se muestran como «no verificado».
+- **Vinculación Android sin QR ni escritura de claves**: el celular usa su base LAN para `POST /api/pair/request` con el modelo del dispositivo. Sólo se admite un peer IPv4 privado o loopback; la presencia de `cf-connecting-ip` o `x-forwarded-for` rechaza el pedido aunque tenga token. Tampoco se aceptan headers de navegación web (`Origin` o `Sec-Fetch-Site`). El ID aleatorio de 128 bits vence a los 120 s. Hay como máximo tres solicitudes retenidas (se descarta la más antigua) y cinco intentos por IP cada diez minutos.
+- El panel de la PC consulta `GET /api/pair/pending` con autenticación local y muestra **Aceptar / Rechazar**. `POST /api/pair/approve` y `/api/pair/reject` exigen token. Los IDs no se incluyen en snapshots, SSE ni notificaciones. La notificación de escritorio sólo anuncia el nombre saneado del dispositivo (hasta 40 caracteres).
+- `GET /api/pair/status?id=...` tiene las mismas restricciones de red y sólo responde al peer que creó la solicitud. Compara el ID en tiempo constante. Tras aprobar, entrega el token remoto vigente, el tópico ntfy y las bases LAN/túnel **una sola vez**, elimina la solicitud y usa `Cache-Control: no-store`. Rechazadas o vencidas no entregan secretos. La aprobación sólo vale hasta el vencimiento original.
+- Android guarda esos datos en sus preferencias privadas. Si recibe 401, ofrece volver a vincular y hace como máximo un intento automático por inicio del proceso de la app. La PC debe estar accesible por LAN para vincular o recuperar acceso después de rotar el token.
 - Las lecturas sin datos sensibles (`/api/widget/compact`, `/api/state`, `/api/stream`, uso) siguen abiertas para loopback.
 - **Token local de la ventana**: al arrancar se genera uno aleatorio que vive sólo en memoria (nunca en disco, en una respuesta HTTP ni en el log). La ventana del widget lo recibe por el script de inicio de Tauri, como cookie `ai_pulse_ui_v2`. `GET /` ya no entrega ninguna cookie y además expira la vieja `ai_pulse_token`.
 - **Abrir en el navegador**: se pasa un código de un solo uso que vence a los 60 s; la página lo canjea por la cookie. El token persistente nunca va en una URL ni en una línea de comandos.
@@ -32,7 +36,8 @@ El widget instalado corre **elevado** (tiene que enfocar y escribir en un Window
 ### 4. Token: dónde viaja y dónde NO
 - **Nunca se envía a ntfy.sh.** El aviso de túnel activo y las alertas push llevan sólo la URL pública, sin token. El celular ya tiene su clave guardada.
 - El watchdog del túnel consulta `/api/widget/compact` con `Authorization: Bearer` (no en la URL).
-- `/api/state` y el stream SSE **no incluyen `remoteAuthToken`**. Las URLs de acceso móvil (`mobileAccess`) incluyen el token **sólo** para clientes loopback (la ventana local muestra el QR); para LAN y túnel se entregan sin `token=`.
+- `/api/state` y el stream SSE **no incluyen `remoteAuthToken`**. Las URLs de acceso móvil (`mobileAccess`) incluyen el token **sólo** para clientes loopback autenticados (la ventana local conserva sus enlaces/QR); para LAN, túnel y lecturas sin autenticar se entregan sin `token=`. La app Android se vincula por aprobación, sin QR.
+- **El APK no contiene token ni tópico ntfy**: el build sólo inyecta la base LAN y una base de túnel vacía. No lee configuración ni consulta al widget y puede compilar sin elevación. Las credenciales se obtienen mediante la aprobación en la PC; la vinculación HTTP en la LAN requiere una red de confianza.
 - `config.json` guarda el token en texto plano. En la instalación elevada vive en `C:\Program Files\AI Pulse Widget\config.json` con acceso **sólo para Administradores y SYSTEM** (el widget lo fija en cada arranque). Una copia vieja en el repo se migra una vez **sin** el token (se genera uno nuevo) y el instalador la borra. Cuando el widget corre elevado ignora todas las variables `AIPULSE_*`, porque cualquier proceso del usuario las puede definir en `HKCU\Environment`.
 
 ### 5. Comandos de respuesta por ntfy: firmados
@@ -52,7 +57,7 @@ El widget instalado corre **elevado** (tiene que enfocar y escribir en un Window
 
 ### 7. Archivos estáticos y APK
 - La raíz estática (`src/public`) **no sirve** `.apk`, archivos que empiecen con punto ni `config*.json`. Responden 404.
-- El APK vive en `apk/ai-pulse.apk` (fuera de la raíz estática, ignorado por Git) y se sirve sólo por `GET /api/apk` con token. Si no existe ahí, se usa `src/public/ai-pulse.apk` como respaldo, también sólo por esa ruta.
+- El APK vive en `apk/ai-pulse.apk` (fuera de la raíz estática, ignorado por Git) y se sirve sólo por `GET /api/apk`: sin token únicamente a peers de LAN privada o loopback sin headers de proxy; por túnel o desde una IP pública exige autenticación. Si no existe ahí, se usa `src/public/ai-pulse.apk` como respaldo, también sólo por esa ruta. No hay ventana temporal ni endpoint `/api/apk/open`.
 
 ### 8. Sondeo SSH (`src/collectors/remoteManager.js`)
 - Se usa `child_process.execFile('ssh', ...)` sin shell local.

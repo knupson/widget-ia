@@ -22,7 +22,7 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
    (default en debug) jamás manda `/api/admin/handover`.
 8. No matar procesos `node`, `electron` ni `AI Pulse Widget`.
 
-## Seguridad (tareas 12 y 13)
+## Seguridad (tareas 12, 13 y 14)
 
 - PowerShell se resuelve con `GetSystemDirectoryW` y recibe los scripts por stdin;
   nunca se escriben scripts temporales para ejecutarlos.
@@ -37,9 +37,11 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
   por HTTP. El navegador recibe un código aleatorio de un solo uso (60 s) por
   fragmento y lo canjea por POST por una cookie HttpOnly de sesión independiente.
   El token persistente no se incluye al abrir el navegador.
-- Toda mutación HTTP exige token, incluso desde loopback. La única excepción es
-  `POST /api/hooks/event` local, que sólo registra eventos. Las lecturas públicas
-  y SSE ocultan secretos y URLs de emparejamiento; el manifest público no lleva token.
+- Toda mutación HTTP exige token, incluso desde loopback. Las excepciones son
+  `POST /api/hooks/event` local, que sólo registra eventos, y la solicitud de
+  vinculación LAN sin credenciales (no autoriza ninguna acción por sí sola).
+  Las lecturas públicas y SSE ocultan secretos y URLs de emparejamiento;
+  el manifest público no lleva token.
 - Foco, respuestas y acciones rápidas resuelven sus destinos desde el snapshot
   por identificador de sesión; ignoran PID y metadatos de destino del pedido.
 
@@ -72,6 +74,28 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
   «no verificado» tanto en el toast como en ntfy, incluso sin texto privado.
 - Las pruebas inyectan la política de elevación; no requieren ni suponen que la
   consola de tests esté elevada. Sólo usan fixtures para configuración y secretos.
+
+### Vinculación del celular (tarea 14)
+
+- El APK no contiene token ni tópico ntfy. `scripts/build-android-apk.js` sólo
+  inyecta la IP LAN local con puerto 19876 y túnel vacío; no lee configuración
+  ni hace pedidos al widget. `--compile-only` valida las fuentes con Java 8 sin
+  resolver ni usar el keystore. El build no necesita elevación.
+- El celular solicita `POST /api/pair/request` desde LAN privada IPv4 o loopback.
+  Se rechazan headers de proxy, Origin y Sec-Fetch-Site, incluso vacíos. Nombre
+  saneado de hasta 40 caracteres, ID aleatorio de 128 bits, vencimiento de 120 s,
+  máximo tres solicitudes y cinco intentos por IP cada diez minutos.
+- El panel consulta `/api/pair/pending` sólo con autenticación local y muestra
+  Aceptar/Rechazar. Ambas mutaciones exigen token; el aviso de escritorio usa el
+  callback existente sin ID. Snapshots y SSE no incluyen solicitudes ni IDs.
+- El celular sondea `/api/pair/status` cada 2 s por hasta 120 s. El ID se compara
+  en tiempo constante y se vincula al peer original. Aprobado, entrega una sola
+  vez el token vigente, tópico y bases; después elimina la solicitud. No se
+  cachean respuestas de vinculación. Android guarda las credenciales y reconecta;
+  ante 401 ofrece vincular y limita la recuperación automática a una por proceso.
+- `/api/apk` sirve el APK sin token sólo a peers privados o loopback sin headers
+  de proxy. Túnel y peers públicos requieren token. Se eliminan la ventana de
+  cinco minutos, `/api/apk/open` y el botón del panel. No probar el puerto 19876.
 
 ## Arquitectura
 

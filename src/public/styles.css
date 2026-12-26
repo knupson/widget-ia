@@ -3002,3 +3002,7 @@ body.mode-android-widget #panel-view {
     scroll-behavior: auto !important;
   }
 }
+
+/* Solicitudes de vinculación aprobadas desde la PC. */
+.pair-request { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; margin: 8px; border: 1px solid var(--accent, #ff6b1a); border-radius: 8px; }
+.pair-request span { flex: 1; min-width: 180px; overflow-wrap: anywhere; }

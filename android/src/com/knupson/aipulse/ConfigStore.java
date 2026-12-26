@@ -31,42 +31,16 @@ public final class ConfigStore {
     // Valores preconfigurados al compilar el APK desde tu PC
     public static final String DEFAULT_LAN_BASE = "__DEFAULT_LAN_BASE__";
     public static final String DEFAULT_TUNNEL_BASE = "__DEFAULT_TUNNEL_BASE__";
-    public static final String DEFAULT_AUTH_TOKEN = "__DEFAULT_AUTH_TOKEN__";
-    public static final String DEFAULT_NTFY_TOPIC = "__DEFAULT_NTFY_TOPIC__";
 
     private ConfigStore() {}
 
-    private static volatile boolean buildDefaultsApplied = false;
+    private static volatile boolean authRequired;
 
     public static SharedPreferences prefs(Context ctx) {
-        SharedPreferences p = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        if (!buildDefaultsApplied) applyBuildDefaultsIfChanged(p);
-        return p;
+        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
-    /**
-     * Las SharedPreferences sobreviven a una actualización del APK. Si el APK trae credenciales distintas
-     * a las del build anterior (token/tópico rotados), las guardadas quedan muertas: se reemplazan y se
-     * olvidan las bases conocidas (el túnel viejo ya no existe; se redescubre por LAN o ntfy).
-     */
-    private static synchronized void applyBuildDefaultsIfChanged(SharedPreferences p) {
-        if (buildDefaultsApplied) return;
-        buildDefaultsApplied = true;
-        String token = cleanBase(DEFAULT_AUTH_TOKEN);
-        if (token.isEmpty()) return; // APK sin credenciales inyectadas: respetar lo configurado a mano
-        String fingerprint = Integer.toHexString((token + "|" + cleanBase(DEFAULT_NTFY_TOPIC)).hashCode());
-        if (fingerprint.equals(p.getString("build_defaults_fp", ""))) return;
-        p.edit()
-                .putString("build_defaults_fp", fingerprint)
-                .putString("auth_token", token)
-                .putString("ntfy_topic", cleanBase(DEFAULT_NTFY_TOPIC))
-                .putString("lan_base", cleanBase(DEFAULT_LAN_BASE))
-                .putString("tunnel_base", cleanBase(DEFAULT_TUNNEL_BASE))
-                .remove("last_active_base")
-                .remove("last_good_json")
-                .putLong("last_lan_fail_ts", 0L)
-                .commit();
-    }
+    public static boolean needsPairing() { return authRequired; }
 
     public static String getLanBase(Context ctx) {
         String v = prefs(ctx).getString("lan_base", DEFAULT_LAN_BASE);
@@ -79,13 +53,13 @@ public final class ConfigStore {
     }
 
     public static String getAuthToken(Context ctx) {
-        String v = prefs(ctx).getString("auth_token", DEFAULT_AUTH_TOKEN);
-        return v != null && !v.isEmpty() ? v.trim() : DEFAULT_AUTH_TOKEN;
+        String v = prefs(ctx).getString("auth_token", "");
+        return v != null && !v.isEmpty() ? v.trim() : "";
     }
 
     public static String getNtfyTopic(Context ctx) {
-        String v = prefs(ctx).getString("ntfy_topic", DEFAULT_NTFY_TOPIC);
-        return v != null && !v.isEmpty() ? v.trim() : DEFAULT_NTFY_TOPIC;
+        String v = prefs(ctx).getString("ntfy_topic", "");
+        return v != null && !v.isEmpty() ? v.trim() : "";
     }
 
     public static String getLastGoodJson(Context ctx) {
@@ -167,6 +141,9 @@ public final class ConfigStore {
         if ("localhost".equalsIgnoreCase(host)) return true;
         Matcher m = IPV4_RE.matcher(host);
         if (!m.matches()) return false;
+        for (int i = 1; i <= 4; i++) {
+            if (Integer.parseInt(m.group(i)) > 255) return false;
+        }
         int a = Integer.parseInt(m.group(1));
         int b = Integer.parseInt(m.group(2));
         return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31);
@@ -179,6 +156,48 @@ public final class ConfigStore {
         if (token != null && !token.trim().isEmpty()) ed.putString("auth_token", token.trim());
         ed.putLong("last_lan_fail_ts", 0L);
         ed.commit();
+    }
+
+    public static void saveConfig(Context ctx, String lanBase, String tunnelBase, String token, String topic) {
+        saveConfig(ctx, lanBase, tunnelBase, token);
+        prefs(ctx).edit().putString("ntfy_topic", topic).remove("last_active_base")
+                .remove("last_good_json").commit();
+        authRequired = false;
+    }
+
+    /** Sólo LAN, sin credenciales y sin redirecciones. Llamar desde el executor. */
+    public static JSONObject pairJson(String base, String path, String body) throws Exception {
+        URL url = new URL(base);
+        if (!isPrivateHost(url.getHost()) || !isAllowedBase(base)
+                || !url.getPath().isEmpty() || url.getUserInfo() != null
+                || url.getQuery() != null || url.getRef() != null) {
+            throw new Exception("Usá la dirección LAN de la PC");
+        }
+        HttpURLConnection conn = (HttpURLConnection) new URL(base + path).openConnection();
+        try {
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+            conn.setRequestProperty("Accept", "application/json");
+            if (body != null) {
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                try (java.io.OutputStream out = conn.getOutputStream()) { out.write(bytes); }
+            }
+            if (conn.getResponseCode() != 200) throw new Exception("La PC rechazó la vinculación");
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder result = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    result.append(line);
+                    if (result.length() > 16384) throw new Exception("Respuesta demasiado grande");
+                }
+                return new JSONObject(result.toString());
+            }
+        } finally { conn.disconnect(); }
     }
 
     public static void saveDiscoveredBases(Context ctx, String activeBase, String lanBase, String tunnelBase) {
@@ -219,7 +238,7 @@ public final class ConfigStore {
     }
 
     /**
-     * Prepara la autenticación de la WebView: cookie ai_pulse_token para el host activo (que el server ya lee)
+     * Prepara la autenticación de la WebView: cookie ai_pulse_remote_v2 para el host activo (que el server ya lee)
      * y el header Authorization para la navegación inicial. Así el token no queda en la URL ni en el historial.
      */
     public static Map<String, String> primeWebAuth(Context ctx, String base) {
@@ -229,7 +248,7 @@ public final class ConfigStore {
         headers.put("Authorization", "Bearer " + tok);
         try {
             CookieManager cm = CookieManager.getInstance();
-            cm.setCookie(base, "ai_pulse_token=" + encodeParam(tok) + "; Path=/; Max-Age=31536000; SameSite=Lax");
+            cm.setCookie(base, "ai_pulse_remote_v2=" + encodeParam(tok) + "; Path=/; Max-Age=31536000; SameSite=Lax");
             cm.flush();
         } catch (Exception ignored) {}
         return headers;
@@ -434,6 +453,7 @@ public final class ConfigStore {
             conn.getOutputStream().write(bytes);
             conn.getOutputStream().flush();
             int code = conn.getResponseCode();
+            if (code == 401 && token != null) authRequired = true;
             return code >= 200 && code < 300;
         } catch (Exception ignored) {
         } finally {
@@ -477,6 +497,7 @@ public final class ConfigStore {
                 conn.setRequestProperty("Authorization", "Bearer " + token);
             }
             int code = conn.getResponseCode();
+            if (code == 401 && token != null) authRequired = true;
             if (code >= 200 && code < 300) {
                 BufferedReader br = new BufferedReader(
                         new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));

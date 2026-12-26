@@ -153,7 +153,12 @@ fn restrict_to_admins(path: &Path) {
         let icacls = root.join("System32").join("icacls.exe");
         let _ = std::process::Command::new(icacls)
             .arg(path)
-            .args(["/inheritance:r", "/grant:r", "*S-1-5-32-544:F", "*S-1-5-18:F"])
+            .args([
+                "/inheritance:r",
+                "/grant:r",
+                "*S-1-5-32-544:F",
+                "*S-1-5-18:F",
+            ])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -203,11 +208,14 @@ mod hardening_tests {
         )
         .unwrap();
         let exe = install.join("ai-pulse.exe");
-        let mut cfg = Config::load_for_policy(home.clone(), &exe, Some("1"), true).unwrap();
+        let mut cfg =
+            Config::load_for_policy_with_acl(home.clone(), &exe, Some("1"), true, |_| {}).unwrap();
         assert_eq!(cfg.path, install.join("config.json"));
         assert_eq!(cfg.port().unwrap(), 12345);
         assert_ne!(cfg.value["remoteAuthToken"], "migration");
-        assert!(cfg.value["remoteAuthToken"].as_str().is_some_and(|t| !t.is_empty()));
+        assert!(cfg.value["remoteAuthToken"]
+            .as_str()
+            .is_some_and(|t| !t.is_empty()));
         cfg.value["remoteAuthToken"] = json!("installed");
         cfg.save();
         // El atacante puede reemplazar el repo entero, pero ya no es fuente de secretos.
@@ -218,7 +226,7 @@ mod hardening_tests {
             r#"{"remoteAuthToken":"attacker"}"#,
         )
         .unwrap();
-        let cfg = Config::load_for_policy(home, &exe, Some("2"), true).unwrap();
+        let cfg = Config::load_for_policy_with_acl(home, &exe, Some("2"), true, |_| {}).unwrap();
         assert_eq!(cfg.value["remoteAuthToken"], "installed");
     }
     #[test]
@@ -229,13 +237,19 @@ mod hardening_tests {
             let install = dir.path().join("install");
             std::fs::create_dir_all(&home).unwrap();
             std::fs::create_dir_all(&install).unwrap();
-            let cfg = Config::load_for_policy(
+            let acl_called = std::cell::Cell::new(false);
+            let cfg = Config::load_for_policy_with_acl(
                 home.clone(),
                 &install.join("ai-pulse.exe"),
                 Some("0"),
                 elevated,
+                |path| {
+                    assert_eq!(path, install.join("config.json"));
+                    acl_called.set(true);
+                },
             )
             .unwrap();
+            assert_eq!(acl_called.get(), elevated);
             assert_eq!(
                 cfg.path,
                 if elevated {
@@ -275,6 +289,17 @@ impl Config {
         port: Option<&str>,
         elevated: bool,
     ) -> anyhow::Result<Self> {
+        Self::load_for_policy_with_acl(home, exe, port, elevated, restrict_to_admins)
+    }
+    // Los tests inyectan tanto elevación como ACL: nunca quitan su propio acceso
+    // al fixture ni requieren permisos de Administrador en la consola de pruebas.
+    fn load_for_policy_with_acl(
+        home: PathBuf,
+        exe: &Path,
+        port: Option<&str>,
+        elevated: bool,
+        protect: impl FnOnce(&Path),
+    ) -> anyhow::Result<Self> {
         let path = if elevated {
             exe.parent()
                 .ok_or_else(|| anyhow::anyhow!("Exe sin directorio"))?
@@ -308,7 +333,7 @@ impl Config {
             if !path.exists() {
                 std::fs::write(&path, "{}")?;
             }
-            restrict_to_admins(&path);
+            protect(&path);
         }
         Self::load_at(path, home, if elevated { None } else { port })
     }

@@ -31,12 +31,33 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 pub type Callback = Arc<dyn Fn(&Value, &Value) + Send + Sync>;
 pub type WindowCallback = Arc<dyn Fn(&Value) -> Value + Send + Sync>;
+struct PairRequest {
+    id: String,
+    device: String,
+    ip: String,
+    expires_at: i64,
+    state: &'static str,
+}
+// Se usa el peer del socket; los headers de proxies nunca habilitan la LAN.
+fn private_peer(peer: &str, headers: &HeaderMap) -> bool {
+    !headers.contains_key("cf-connecting-ip")
+        && !headers.contains_key("x-forwarded-for")
+        && peer.parse::<std::net::IpAddr>().is_ok_and(|ip| match ip {
+            std::net::IpAddr::V4(ip) => ip.is_private() || ip.is_loopback(),
+            std::net::IpAddr::V6(ip) => {
+                ip.is_loopback()
+                    || ip
+                        .to_ipv4_mapped()
+                        .is_some_and(|ip| ip.is_private() || ip.is_loopback())
+            }
+        })
+}
 pub struct Core {
     pub config: Config,
     pub local_ui_token: String,
     browser_code: Option<(String, i64)>,
-    /// Hasta cuándo GET /api/apk se sirve sin token a la red local (botón del widget en la PC).
-    apk_open_until: i64,
+    pair_requests: Vec<PairRequest>,
+    pair_limits: HashMap<String, (u32, i64)>,
     browser_sessions: HashMap<String, i64>,
     pub claude: Box<dyn Collector>,
     pub agy: Box<dyn Collector>,
@@ -84,7 +105,8 @@ impl Core {
         let tunnel = TunnelManager::new(&config.home);
         Self {
             browser_code: None,
-            apk_open_until: 0,
+            pair_requests: Vec::new(),
+            pair_limits: HashMap::new(),
             browser_sessions: HashMap::new(),
             local_ui_token: {
                 use rand::RngCore;
@@ -321,6 +343,7 @@ fn extract_token(headers: &HeaderMap, q: &HashMap<String, String>) -> String {
 }
 
 pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
+    let pairing_response = req.uri().path().starts_with("/api/pair/");
     let main_window = matches!(req.uri().path(), "/" | "/index.html") && req.method() == "GET";
     let mut result = match std::panic::AssertUnwindSafe(dispatch_inner(state, req))
         .catch_unwind()
@@ -334,6 +357,11 @@ pub async fn dispatch(state: AppState, req: Request<Body>) -> Response<Body> {
             0,
         ),
     };
+    if pairing_response {
+        result
+            .headers_mut()
+            .insert("cache-control", "no-store".parse().unwrap());
+    }
     if main_window {
         result.headers_mut().append(
             "set-cookie",
@@ -395,22 +423,25 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         && c.browser_sessions
             .get(&token)
             .is_some_and(|expires| now() < *expires);
-    // Ventana abierta desde el widget: el APK se sirve sin token, sólo a IPs privadas de la LAN
-    // (nunca por el túnel, que llega con cf-connecting-ip).
-    let apk_window = method == "GET"
-        && path == "/api/apk"
-        && now() < c.apk_open_until
-        && header(headers, "cf-connecting-ip").is_empty()
-        && header(headers, "x-forwarded-for").is_empty()
-        && peer
-            .trim_start_matches("::ffff:")
-            .parse::<std::net::Ipv4Addr>()
-            .is_ok_and(|ip| ip.is_private());
-    let valid = remote_valid || local_valid || browser_valid || apk_window;
+    let lan = private_peer(&peer, headers);
+    let pair_public = (method == "POST" && path == "/api/pair/request")
+        || (method == "GET" && path == "/api/pair/status");
+    if pair_public
+        && (!lan || headers.contains_key("origin") || headers.contains_key("sec-fetch-site"))
+    {
+        return json_response(
+            403,
+            json!({"ok":false,"error":"Vinculación disponible sólo en la LAN"}),
+            Some(headers),
+            port,
+        );
+    }
+    let apk_public = method == "GET" && path == "/api/apk" && lan;
+    let valid = remote_valid || local_valid || browser_valid;
     let cookie_token =
         (remote_valid && q.get("token").is_some_and(|s| !s.is_empty())).then(|| token.clone());
     let ip = if header(headers, "cf-connecting-ip").is_empty() {
-        peer
+        peer.clone()
     } else {
         header(headers, "cf-connecting-ip").into()
     };
@@ -429,12 +460,16 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         && matches!(header(headers, "sec-fetch-site"), "" | "none");
     let mutation = matches!(method, "POST" | "PUT" | "DELETE" | "PATCH");
     let browser_exchange = local && method == "POST" && path == "/api/auth/browser";
-    if !hook_ingestion
+    if !pair_public
+        && !apk_public
+        && !hook_ingestion
         && !browser_exchange
         && path.starts_with("/api/")
         && (!local
             || mutation
             || path == "/api/sessions/messages"
+            || path == "/api/pair/pending"
+            || path == "/api/apk"
             || !header(headers, "origin").is_empty())
         && !valid
     {
@@ -451,7 +486,7 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         }
         return json_response(
             if limited { 429 } else { 401 },
-            json!({"ok":false,"requiresAuth":true,"error":if limited {"Demasiados intentos fallidos. Esperá unos minutos."} else {"Clave de acceso remoto requerida. Escanea el código QR desde la pestaña Remotos en tu PC."}}),
+            json!({"ok":false,"requiresAuth":true,"error":if limited {"Demasiados intentos fallidos. Esperá unos minutos."} else {"Clave de acceso remoto requerida. Vinculá el celular y aprobá en la PC."}}),
             Some(headers),
             port,
         );
@@ -525,24 +560,51 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                     c.snapshot["sessions"].as_array().unwrap(),
                 ))
             }
-            "/api/apk" => {
-                if !valid {
-                    return json_response(
-                        401,
-                        json!({"ok":false,"requiresAuth":true,"error":"Clave de acceso remoto requerida"}),
-                        Some(headers),
-                        port,
-                    );
+            "/api/pair/pending" => {
+                if !local || !valid {
+                    return json_response(403, json!({"ok":false}), Some(headers), port);
                 }
+                let requests: Vec<_> = c
+                    .pair_requests
+                    .iter()
+                    .filter(|r| time < r.expires_at && r.state == "pending")
+                    .map(
+                        |r| json!({"id":r.id,"device":r.device,"ip":r.ip,"expiresAt":r.expires_at}),
+                    )
+                    .collect();
+                return with_cookie(json!({"pairRequests":requests}));
+            }
+            "/api/pair/status" => {
+                c.pair_requests.retain(|r| time < r.expires_at);
+                let id = q.get("id").map(String::as_str).unwrap_or("");
+                if let Some(index) = c
+                    .pair_requests
+                    .iter()
+                    .position(|r| token_matches(id, &r.id) && r.ip == peer)
+                {
+                    if c.pair_requests[index].state == "approved" {
+                        c.pair_requests.remove(index);
+                        let compact = snapshot::compact(
+                            &c.snapshot,
+                            &c.config.effective_value(),
+                            c.processes.counts(),
+                            time,
+                        );
+                        return with_cookie(
+                            json!({"state":"approved","token":c.config.value["remoteAuthToken"],
+                            "ntfyTopic":c.config.value["ntfyTopic"],"lanBase":compact["lanBase"],"tunnelBase":compact["tunnelBase"]}),
+                        );
+                    }
+                    return with_cookie(json!({"state":c.pair_requests[index].state}));
+                }
+                return with_cookie(json!({"state":"expired"}));
+            }
+            "/api/apk" => {
                 for path in [
                     c.config.home.join("apk/ai-pulse.apk"),
                     c.config.home.join("src/public/ai-pulse.apk"),
                 ] {
                     if let Ok(bytes) = std::fs::read(path) {
-                        // La ventana sin token sirve una sola descarga.
-                        if apk_window && !remote_valid {
-                            c.apk_open_until = 0;
-                        }
                         let mut r =
                             response(200, Some("application/vnd.android.package-archive"), bytes);
                         r.headers_mut().insert(
@@ -602,6 +664,9 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     if method == "POST" {
         // Node sólo parsea el cuerpo en rutas que lo consumen.
         let parses = [
+            "/api/pair/request",
+            "/api/pair/approve",
+            "/api/pair/reject",
             "/api/sessions/reply",
             "/api/tunnel/toggle",
             "/api/hooks/event",
@@ -653,9 +718,72 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         };
         let mut c = state.write().await;
         let result = match path {
-            "/api/apk/open" => {
-                c.apk_open_until = now() + 300_000;
-                json!({"ok":true,"until":c.apk_open_until})
+            "/api/pair/request" => {
+                let time = now();
+                c.pair_limits
+                    .retain(|_, (_, since)| time - *since < 600_000);
+                if c.pair_limits.len() >= 512 && !c.pair_limits.contains_key(&peer) {
+                    return json_response(429, json!({"ok":false}), Some(headers), port);
+                }
+                let limit = c.pair_limits.entry(peer.clone()).or_insert((0, time));
+                if limit.0 >= 5 {
+                    return json_response(
+                        429,
+                        json!({"ok":false,"error":"Esperá antes de volver a vincular"}),
+                        Some(headers),
+                        port,
+                    );
+                }
+                limit.0 += 1;
+                let Some(device) = body["device"].as_str() else {
+                    return json_response(400, json!({"ok":false}), Some(headers), port);
+                };
+                let device: String = device.chars().filter(|c| !c.is_control() && !matches!(c, '<' | '>' | '&')
+                    && !matches!(*c as u32, 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f)).take(40).collect();
+                let device = device.trim().to_owned();
+                let device = if device.is_empty() {
+                    "Celular".to_owned()
+                } else {
+                    device
+                };
+                use rand::RngCore;
+                let mut bytes = [0u8; 16];
+                rand::rng().fill_bytes(&mut bytes);
+                let id = hex::encode(bytes);
+                c.pair_requests.retain(|r| time < r.expires_at);
+                if c.pair_requests.len() >= 3 {
+                    c.pair_requests.remove(0);
+                }
+                c.pair_requests.push(PairRequest {
+                    id: id.clone(),
+                    device: device.clone(),
+                    ip: peer,
+                    expires_at: time + 120_000,
+                    state: "pending",
+                });
+                // El callback existente muestra el toast; no publicar IDs ni credenciales por SSE/ntfy.
+                if let Some(cb) = &c.on_alert {
+                    cb(
+                        &json!({"alertType":"pair_request","title":format!("Un celular pide vincularse: {device}"),
+                        "message":"Aceptá o rechazá la solicitud en el panel de la PC.","providerLabel":"AI Pulse"}),
+                        &c.config.effective_value(),
+                    );
+                }
+                json!({"ok":true,"id":id,"expiresAt":time + 120_000})
+            }
+            "/api/pair/approve" | "/api/pair/reject" => {
+                let id = body["id"].as_str().unwrap_or("");
+                let Some(request) = c.pair_requests.iter_mut().find(|r| {
+                    token_matches(id, &r.id) && now() < r.expires_at && r.state == "pending"
+                }) else {
+                    return json_response(404, json!({"ok":false}), Some(headers), port);
+                };
+                request.state = if path == "/api/pair/approve" {
+                    "approved"
+                } else {
+                    "rejected"
+                };
+                json!({"ok":true})
             }
             "/api/config" => {
                 let prev = c.config.value.clone();

@@ -267,8 +267,13 @@ async fn task13_hook_body_and_overrides_are_bounded_and_provenance_is_recorded()
         false
     );
     // Una página web del navegador manda Origin o Sec-Fetch-Site: sin token, rechazada.
-    let web = json!({"payload":{"session_id":"web","hook_event_name":"Notification","message":"x"}}).to_string();
-    for h in [("origin", "https://evil.example"), ("sec-fetch-site", "cross-site")] {
+    let web =
+        json!({"payload":{"session_id":"web","hook_event_name":"Notification","message":"x"}})
+            .to_string();
+    for h in [
+        ("origin", "https://evil.example"),
+        ("sec-fetch-site", "cross-site"),
+    ] {
         let status = request(&state, "POST", "/api/hooks/event", false, &[h], web.clone())
             .await
             .status();
@@ -419,7 +424,7 @@ async fn task12_pairing_secrets_require_auth_but_telemetry_stays_public() {
         request(&state, "GET", "/api/apk", false, &[], "")
             .await
             .status(),
-        401
+        404
     );
     let manifest = value(request(&state, "GET", "/manifest.json", false, &[], "").await).await;
     assert_eq!(manifest["start_url"], "/?mode=web");
@@ -1009,7 +1014,7 @@ async fn static_cookie_manifest_and_apk() {
         request(&s, "GET", "/api/apk", false, &[], "")
             .await
             .status(),
-        401
+        404
     );
     assert_eq!(
         request(&s, "GET", "/api/apk?token=test-token", false, &[], "")
@@ -1860,4 +1865,393 @@ async fn task11_admin_shutdown_requires_loopback_and_bearer_token_saves_position
         serde_json::from_str(&std::fs::read_to_string(dir.path().join("fixture.json")).unwrap())
             .unwrap();
     assert_eq!(saved["windowPosition"], json!({"x":512,"y":128}));
+}
+
+// Sin sockets reales ni privilegios: el peer se inyecta en ConnectInfo.
+async fn pair_lan(
+    state: &AppState,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Value,
+    ip: &str,
+) -> Response<Body> {
+    let mut req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", "192.168.1.2:0")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    for (key, val) in headers {
+        req.headers_mut().insert(
+            axum::http::HeaderName::from_bytes(key.as_bytes()).unwrap(),
+            val.parse().unwrap(),
+        );
+    }
+    req.extensions_mut().insert(ConnectInfo(
+        format!("{ip}:1234").parse::<SocketAddr>().unwrap(),
+    ));
+    dispatch(state.clone(), req).await
+}
+async fn pair_new(state: &AppState) -> Value {
+    let r = pair_lan(
+        state,
+        "POST",
+        "/api/pair/request",
+        &[],
+        json!({"device":"Mi celular"}),
+        "192.168.1.10",
+    )
+    .await;
+    assert_eq!(r.status(), 200);
+    value(r).await
+}
+#[tokio::test]
+async fn task14_pair_lan_only_and_proxy_headers_rejected_even_empty() {
+    let (_dir, state) = fixture();
+    for key in [
+        "cf-connecting-ip",
+        "x-forwarded-for",
+        "origin",
+        "sec-fetch-site",
+    ] {
+        for path in ["/api/pair/request", "/api/pair/status?id=unknown"] {
+            let method = if path.contains("request") {
+                "POST"
+            } else {
+                "GET"
+            };
+            let r = pair_lan(
+                &state,
+                method,
+                path,
+                &[(key, "")],
+                json!({"device":"celu"}),
+                "192.168.1.10",
+            )
+            .await;
+            assert_eq!(r.status(), 403, "{key}");
+        }
+    }
+    assert_eq!(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"celu"}),
+            "8.8.8.8"
+        )
+        .await
+        .status(),
+        403
+    );
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/pair/request",
+            false,
+            &[],
+            r#"{"device":"Local"}"#
+        )
+        .await
+        .status(),
+        200
+    );
+    let p = pair_new(&state).await;
+    assert_eq!(p["id"].as_str().unwrap().len(), 32);
+    assert!(p["expiresAt"].as_i64().unwrap() > now());
+}
+#[tokio::test]
+async fn task14_pair_approval_requires_token_delivers_current_secrets_once() {
+    let (_dir, state) = fixture();
+    let p = pair_new(&state).await;
+    let path = format!("/api/pair/status?id={}", p["id"].as_str().unwrap());
+    assert_eq!(
+        value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await).await,
+        json!({"state":"pending"})
+    );
+    assert_eq!(
+        value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.11").await).await
+            ["state"],
+        "expired"
+    );
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/pair/approve",
+            false,
+            &[],
+            json!({"id":p["id"]}).to_string()
+        )
+        .await
+        .status(),
+        401
+    );
+    let token = state.read().await.local_ui_token.clone();
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/pair/approve",
+            false,
+            &[("x-auth-token", &token)],
+            json!({"id":p["id"]}).to_string()
+        )
+        .await
+        .status(),
+        200
+    );
+    state.write().await.config.value["remoteAuthToken"] = json!("rotated-token");
+    let r = pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await;
+    assert_eq!(r.headers()["cache-control"], "no-store");
+    let result = value(r).await;
+    assert_eq!(result["state"], "approved");
+    assert_eq!(result["token"], "rotated-token");
+    assert_eq!(result["ntfyTopic"], "test-topic");
+    assert!(result["lanBase"].is_string() && result["tunnelBase"].is_string());
+    assert_eq!(
+        value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await).await,
+        json!({"state":"expired"})
+    );
+}
+#[tokio::test]
+async fn task14_pair_rejection_and_expiration() {
+    let (_dir, state) = fixture();
+    let p = pair_new(&state).await;
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/pair/reject",
+            false,
+            &[("x-auth-token", "test-token")],
+            json!({"id":p["id"]}).to_string()
+        )
+        .await
+        .status(),
+        200
+    );
+    let path = format!("/api/pair/status?id={}", p["id"].as_str().unwrap());
+    assert_eq!(
+        value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await).await,
+        json!({"state":"rejected"})
+    );
+    state.write().await.pair_requests[0].expires_at = now();
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/pair/approve",
+            false,
+            &[("x-auth-token", "test-token")],
+            json!({"id":p["id"]}).to_string()
+        )
+        .await
+        .status(),
+        404
+    );
+    assert_eq!(
+        value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await).await
+            ["state"],
+        "expired"
+    );
+}
+#[tokio::test]
+async fn task14_pair_limits_drop_oldest_and_reset_rate_window() {
+    let (_dir, state) = fixture();
+    let first = pair_new(&state).await;
+    for _ in 0..4 {
+        pair_new(&state).await;
+    }
+    assert_eq!(state.read().await.pair_requests.len(), 3);
+    let path = format!("/api/pair/status?id={}", first["id"].as_str().unwrap());
+    assert_eq!(
+        value(pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await).await
+            ["state"],
+        "expired"
+    );
+    assert_eq!(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"celu"}),
+            "192.168.1.10"
+        )
+        .await
+        .status(),
+        429
+    );
+    assert_eq!(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":"otro"}),
+            "192.168.1.11"
+        )
+        .await
+        .status(),
+        200
+    );
+    state
+        .write()
+        .await
+        .pair_limits
+        .get_mut("192.168.1.10")
+        .unwrap()
+        .1 = now() - 600_000;
+    pair_new(&state).await;
+}
+#[tokio::test]
+async fn task14_pair_ids_private_and_notification_sanitized() {
+    let (_dir, state) = fixture();
+    let alerts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let captured = alerts.clone();
+    state.write().await.on_alert = Some(Arc::new(move |a, _| {
+        captured.lock().unwrap().push(a.clone())
+    }));
+    let p = value(
+        pair_lan(
+            &state,
+            "POST",
+            "/api/pair/request",
+            &[],
+            json!({"device":format!("<>&\n{}", "á".repeat(50))}),
+            "192.168.1.10",
+        )
+        .await,
+    )
+    .await;
+    let id = p["id"].as_str().unwrap();
+    let token = state.read().await.local_ui_token.clone();
+    assert_eq!(
+        request(&state, "GET", "/api/pair/pending", false, &[], "")
+            .await
+            .status(),
+        401
+    );
+    let pending = value(
+        request(
+            &state,
+            "GET",
+            "/api/pair/pending",
+            false,
+            &[("x-auth-token", &token)],
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(pending["pairRequests"][0]["id"], id);
+    assert_eq!(
+        pending["pairRequests"][0]["device"]
+            .as_str()
+            .unwrap()
+            .chars()
+            .count(),
+        40
+    );
+    assert!(!alerts.lock().unwrap()[0].to_string().contains(id));
+    assert_eq!(
+        alerts.lock().unwrap()[0]["title"],
+        format!("Un celular pide vincularse: {}", "á".repeat(40))
+    );
+    for path in ["/api/state", "/api/widget/compact"] {
+        let r = request(&state, "GET", path, false, &[], "").await;
+        assert!(!value(r).await.to_string().contains(id));
+    }
+    let r = request(&state, "GET", "/api/stream", false, &[], "").await;
+    use axum::body::HttpBody;
+    let mut body = r.into_body();
+    let initial = futures_util::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx))
+        .await
+        .unwrap()
+        .unwrap()
+        .into_data()
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&initial).contains(id));
+}
+#[tokio::test]
+async fn task14_apk_public_lan_and_loopback_but_tunnel_requires_token() {
+    let (dir, state) = fixture();
+    std::fs::create_dir_all(dir.path().join("apk")).unwrap();
+    std::fs::write(dir.path().join("apk/ai-pulse.apk"), b"fixture-apk").unwrap();
+    assert_eq!(
+        pair_lan(&state, "GET", "/api/apk", &[], Value::Null, "192.168.1.10")
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        request(&state, "GET", "/api/apk", false, &[], "")
+            .await
+            .status(),
+        200
+    );
+    for key in ["cf-connecting-ip", "x-forwarded-for"] {
+        assert_eq!(
+            request(&state, "GET", "/api/apk", false, &[(key, "")], "")
+                .await
+                .status(),
+            401
+        );
+        assert_eq!(
+            request(&state, "GET", "/api/apk", false, &[(key, "1.1.1.1")], "")
+                .await
+                .status(),
+            401
+        );
+        assert_eq!(
+            request(
+                &state,
+                "GET",
+                "/api/apk",
+                false,
+                &[(key, "1.1.1.1"), ("x-auth-token", "test-token")],
+                ""
+            )
+            .await
+            .status(),
+            200
+        );
+    }
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/apk/open",
+            false,
+            &[("x-auth-token", "test-token")],
+            "{}"
+        )
+        .await
+        .status(),
+        404
+    );
+}
+
+#[tokio::test]
+async fn task14_expired_pending_or_approved_requests_never_release_secrets() {
+    let (_dir, state) = fixture();
+    for approved in [false, true] {
+        let p = pair_new(&state).await;
+        let id = p["id"].as_str().unwrap();
+        {
+            let mut c = state.write().await;
+            let r = c.pair_requests.iter_mut().find(|r| r.id == id).unwrap();
+            if approved {
+                r.state = "approved";
+            }
+            r.expires_at = now();
+        }
+        let path = format!("/api/pair/status?id={id}");
+        let r = pair_lan(&state, "GET", &path, &[], Value::Null, "192.168.1.10").await;
+        assert_eq!(value(r).await, json!({"state":"expired"}));
+    }
 }

@@ -338,6 +338,41 @@
     }
   }
 
+  let pairRefreshBusy = false;
+  async function refreshPairRequests() {
+    if (pairRefreshBusy || isAndroidApp || !['127.0.0.1', 'localhost'].includes(location.hostname)) return;
+    pairRefreshBusy = true;
+    try {
+      const data = await apiGet('/api/pair/pending');
+      const container = document.getElementById('pair-requests');
+      if (!container) return;
+      container.replaceChildren();
+      for (const request of data.pairRequests || []) {
+        const card = document.createElement('div');
+        card.className = 'pair-request';
+        const label = document.createElement('span');
+        label.textContent = `📱 ${request.device} (${request.ip}) pide vincularse`;
+        card.append(label);
+        for (const [action, text] of [['approve', 'Aceptar'], ['reject', 'Rechazar']]) {
+          const button = document.createElement('button');
+          button.className = 'btn-copy';
+          button.textContent = text;
+          button.addEventListener('click', async () => {
+            card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+            await apiPost(`/api/pair/${action}`, { id: request.id });
+            await refreshPairRequests();
+          });
+          card.append(button);
+        }
+        container.append(card);
+      }
+      container.classList.toggle('hidden', !container.childElementCount);
+    } finally {
+      pairRefreshBusy = false;
+    }
+  }
+  setInterval(refreshPairRequests, 2000);
+
   async function apiPost(endpoint, body = {}) {
     try {
       const headers = { 'Content-Type': 'application/json' };
@@ -2610,14 +2645,6 @@
 
     document.getElementById('btn-qr-apk')?.addEventListener('click', () => {
       openQrMode('apk');
-    });
-
-    document.getElementById('btn-apk-open')?.addEventListener('click', async (ev) => {
-      const btn = ev.currentTarget;
-      const r = await apiPost('/api/apk/open');
-      if (!r || !r.ok) return;
-      const hasta = new Date(r.until).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-      btn.textContent = `✅ Abierto hasta ${hasta}: en el celu: ⚙️ Red → ⬇️ Actualizar APK`;
     });
 
     document.getElementById('btn-qr-app')?.addEventListener('click', () => {

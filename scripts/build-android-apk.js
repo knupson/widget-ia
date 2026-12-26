@@ -1,20 +1,16 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const http = require('http');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const ANDROID_DIR = path.join(ROOT_DIR, 'android');
-// Salida junto a config.json, FUERA de src/public: el APK lleva token y tópico y no debe servirse
+// APK sin secretos, fuera de la raíz estática.
 const APK_DIR = path.join(ROOT_DIR, 'apk');
 const OUT_APK = path.join(APK_DIR, 'ai-pulse.apk');
 const BUILD_DIR = path.join(APK_DIR, '.build');
 const OLD_PUBLIC_APK = path.join(ROOT_DIR, 'src', 'public', 'ai-pulse.apk');
-// El widget instalado guarda config.json junto al exe (sólo Administradores): correr elevado.
-const INSTALLED_CONFIG = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'AI Pulse Widget', 'config.json');
-const CONFIG_PATH = fs.existsSync(INSTALLED_CONFIG) ? INSTALLED_CONFIG : path.join(ROOT_DIR, 'config.json');
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
 // Fallbacks documentados: solo se usan si JAVA_HOME / ANDROID_HOME / ANDROID_SDK_ROOT no sirven
@@ -160,28 +156,6 @@ function getLocalLanIp() {
   return '192.168.0.1';
 }
 
-function fetchLiveState(port, token) {
-  return new Promise((resolve) => {
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const req = http.get(`http://127.0.0.1:${port}/api/state`, { timeout: 1200, headers }, (res) => {
-      let body = '';
-      res.on('data', (c) => (body += c));
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(body));
-        } catch {
-          resolve(null);
-        }
-      });
-    });
-    req.on('error', () => resolve(null));
-    req.on('timeout', () => {
-      req.destroy();
-      resolve(null);
-    });
-  });
-}
-
 /** Escapa un valor para un literal Java entre comillas (sin el par de comillas). */
 function javaLiteral(value) {
   return JSON.stringify(String(value)).slice(1, -1);
@@ -190,25 +164,12 @@ function javaLiteral(value) {
 async function main() {
   const jdk = resolveJdk();
   const sdk = resolveSdk();
-  const signing = resolveSigning();
+  const compileOnly = process.argv.includes('--compile-only');
+  const signing = compileOnly ? null : resolveSigning();
 
-  const cfg = fs.existsSync(CONFIG_PATH) ? JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) : {};
-  const port = cfg.port || 19876;
-  const live = await fetchLiveState(port, cfg.remoteAuthToken);
-
-  const lanIp = (live && live.mobileAccess && live.mobileAccess.lanIp) || getLocalLanIp();
-  const lanBase = `http://${lanIp}:${port}`;
-  const tunnelBase =
-    (live && live.mobileAccess && live.mobileAccess.tunnel && live.mobileAccess.tunnel.publicUrl) || '';
-  const authToken = cfg.remoteAuthToken || '';
-  const ntfyTopic = cfg.ntfyTopic || '';
-
-  console.log(`[APK Build] Preconfigurando APK con:`);
-  console.log(`  - LAN Wi-Fi  : ${lanBase}`);
-  console.log(`  - Túnel 4G   : ${tunnelBase || '(autodescubrimiento por ntfy)'}`);
-  // No se imprimen secretos: solo si están y cuántos caracteres tienen
-  console.log(`  - Auth Token : ${authToken ? `inyectado (${authToken.length} caracteres)` : '(vacío)'}`);
-  console.log(`  - Ntfy Topic : ${ntfyTopic ? `inyectado (${ntfyTopic.length} caracteres)` : '(vacío)'}`);
+  const lanBase = `http://${getLocalLanIp()}:19876`;
+  const tunnelBase = '';
+  console.log(`[APK Build] APK sin secretos. LAN: ${lanBase}`);
   console.log(`  - JDK        : ${path.dirname(jdk.javac)}`);
   console.log(`  - Android SDK: ${sdk.aapt2}`);
 
@@ -224,6 +185,11 @@ async function main() {
   fs.mkdirSync(APK_DIR, { recursive: true });
 
   try {
+    // javac resuelve el JAR al cerrar el archivo: usar una copia dentro del build
+    // permite compilar también en sandboxes sin acceso al realpath del SDK.
+    const androidJar = path.join(BUILD_DIR, 'android.jar');
+    fs.copyFileSync(sdk.androidJar, androidJar);
+    sdk.androidJar = androidJar;
     // Copiar fuentes Java inyectando los valores por defecto de esta PC (el build dir se borra al final)
     const javaFiles = ['ActionReceiver.java', 'ConfigStore.java', 'MainActivity.java', 'PulseWidgetProvider.java'];
     for (const jf of javaFiles) {
@@ -231,9 +197,7 @@ async function main() {
       if (jf === 'ConfigStore.java') {
         content = content
           .replace('__DEFAULT_LAN_BASE__', () => javaLiteral(lanBase))
-          .replace('__DEFAULT_TUNNEL_BASE__', () => javaLiteral(tunnelBase))
-          .replace('__DEFAULT_AUTH_TOKEN__', () => javaLiteral(authToken))
-          .replace('__DEFAULT_NTFY_TOPIC__', () => javaLiteral(ntfyTopic));
+          .replace('__DEFAULT_TUNNEL_BASE__', () => javaLiteral(tunnelBase));
       }
       fs.writeFileSync(path.join(srcDir, jf), content, 'utf8');
     }
@@ -270,7 +234,7 @@ async function main() {
       jdk.javac,
       [
         '--release',
-        '11',
+        '8',
         '-encoding',
         'UTF-8',
         '-cp',
@@ -282,6 +246,11 @@ async function main() {
       ],
       { stdio: 'inherit' }
     );
+
+    if (compileOnly) {
+      console.log('[APK Build] Fuentes Java compiladas sin firma (Java 8).');
+      return;
+    }
 
     // 4. d8 (compilar .class -> classes.dex)
     const classFiles = fs
@@ -358,15 +327,12 @@ async function main() {
       { stdio: 'inherit', env: pwEnv }
     );
   } finally {
-    // Las fuentes del build tienen el token inyectado: se borran siempre
+    // Limpiar los artefactos intermedios.
     fs.rmSync(BUILD_DIR, { recursive: true, force: true });
   }
 
   const stat = fs.statSync(OUT_APK);
   console.log(`[APK Build] ¡Éxito! APK firmado generado en: ${OUT_APK} (${Math.round(stat.size / 1024)} KB)`);
-  console.warn(
-    '[APK Build] ADVERTENCIA: el APK contiene credenciales (token remoto y tópico ntfy). No lo compartas ni lo subas a ningún lado.'
-  );
   if (fs.existsSync(OLD_PUBLIC_APK)) {
     console.warn(
       `[APK Build] ADVERTENCIA: existe un APK viejo con credenciales en ${OLD_PUBLIC_APK}. Borralo a mano.`
