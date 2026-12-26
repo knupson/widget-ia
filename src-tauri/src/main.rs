@@ -1534,6 +1534,110 @@ fn install_close_session_hook(w: &tauri::WebviewWindow, on_close: Arc<dyn Fn() +
     #[cfg(not(windows))]
     let _ = (w, on_close);
 }
+/// Qué hacer cuando WebView2 avisa que se cayó un proceso suyo.
+#[derive(Debug, PartialEq, Eq)]
+enum WebviewFailureAction {
+    /// Se cayó el proceso principal: la ventana queda negra y sólo se arregla reiniciando.
+    Relaunch,
+    /// Se cayó o se colgó la página: alcanza con recargarla.
+    Reload,
+    /// GPU, utilidades, etc.: WebView2 los vuelve a levantar solo.
+    Ignore,
+}
+
+/// Máximo de reinicios por caída de WebView2 dentro de la ventana, para no entrar en un bucle
+/// si se cae en cada arranque.
+const WEBVIEW_RELAUNCH_LIMIT: usize = 3;
+const WEBVIEW_RELAUNCH_WINDOW_SECS: u64 = 600;
+
+/// `kind` es COREWEBVIEW2_PROCESS_FAILED_KIND: 0 browser, 1 render exited, 2 render unresponsive.
+fn webview_failure_action(kind: i32, recent_relaunches: &[u64], now: u64) -> WebviewFailureAction {
+    match kind {
+        0 => {
+            let recent = recent_relaunches
+                .iter()
+                .filter(|t| now.saturating_sub(**t) < WEBVIEW_RELAUNCH_WINDOW_SECS)
+                .count();
+            if recent < WEBVIEW_RELAUNCH_LIMIT {
+                WebviewFailureAction::Relaunch
+            } else {
+                WebviewFailureAction::Ignore
+            }
+        }
+        1 | 2 => WebviewFailureAction::Reload,
+        _ => WebviewFailureAction::Ignore,
+    }
+}
+
+fn webview_relaunch_log() -> std::path::PathBuf {
+    ai_pulse::paths::data_dir().join("webview-relaunches.txt")
+}
+
+fn read_webview_relaunches() -> Vec<u64> {
+    std::fs::read_to_string(webview_relaunch_log())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .collect()
+}
+
+fn record_webview_relaunch(previous: &[u64], now: u64) {
+    let mut keep: Vec<String> = previous
+        .iter()
+        .filter(|t| now.saturating_sub(**t) < WEBVIEW_RELAUNCH_WINDOW_SECS)
+        .map(u64::to_string)
+        .collect();
+    keep.push(now.to_string());
+    let _ = std::fs::write(webview_relaunch_log(), keep.join("\n"));
+}
+
+/// Si el WebView2 se cae (p. ej. por una DLL inyectada, como RivaTuner), la ventana quedaba
+/// como un rectángulo negro hasta reiniciar a mano. Esto la recupera sola.
+fn install_webview_crash_recovery(win: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        let app = win.app_handle().clone();
+        let _ = win.with_webview(move |wv| unsafe {
+            use webview2_com::{
+                Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND,
+                ProcessFailedEventHandler,
+            };
+            let Ok(core) = wv.controller().CoreWebView2() else {
+                return;
+            };
+            let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                if let Some(args) = args {
+                    let _ = args.ProcessFailedKind(&mut kind);
+                }
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let recent = read_webview_relaunches();
+                let action = webview_failure_action(kind.0, &recent, now);
+                eprintln!("[AI Pulse] WebView2 falló (kind {}): {action:?}", kind.0);
+                match action {
+                    WebviewFailureAction::Relaunch => {
+                        record_webview_relaunch(&recent, now);
+                        window_control(&app, &json!({"action": "relaunch"}));
+                    }
+                    WebviewFailureAction::Reload => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.reload();
+                        }
+                    }
+                    WebviewFailureAction::Ignore => {}
+                }
+                Ok(())
+            }));
+            let mut token = 0i64;
+            let _ = core.add_ProcessFailed(&handler, &mut token);
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = win;
+}
 fn second_instance(app: &tauri::AppHandle, _args: Vec<String>, _cwd: String) {
     if app.try_state::<AppState>().is_none() {
         return;
@@ -1639,6 +1743,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     })
     .build()?;
     rounded_corners(&win);
+    install_webview_crash_recovery(&win);
     let close_hook_handle = app.handle().clone();
     install_close_session_hook(
         &win,
@@ -1921,6 +2026,23 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn webview_browser_crash_relaunches_until_limit() {
+        let now = 10_000;
+        assert_eq!(webview_failure_action(0, &[], now), WebviewFailureAction::Relaunch);
+        let three_recent = [now - 10, now - 100, now - 500];
+        assert_eq!(webview_failure_action(0, &three_recent, now), WebviewFailureAction::Ignore);
+        let old = [now - 700, now - 800, now - 900];
+        assert_eq!(webview_failure_action(0, &old, now), WebviewFailureAction::Relaunch);
+    }
+    #[test]
+    fn webview_render_failure_reloads_and_others_are_ignored() {
+        assert_eq!(webview_failure_action(1, &[], 0), WebviewFailureAction::Reload);
+        assert_eq!(webview_failure_action(2, &[], 0), WebviewFailureAction::Reload);
+        for kind in [3, 4, 5, 6, 7, 8] {
+            assert_eq!(webview_failure_action(kind, &[], 0), WebviewFailureAction::Ignore);
+        }
+    }
     #[test]
     fn mode_geometry_keeps_pill_and_expanded_margins() {
         let wa = Rect {
