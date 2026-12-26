@@ -54,19 +54,19 @@ New-Item -ItemType Directory -Force $installDir | Out-Null
 Copy-Item $rel $exe -Force
 Set-Content -LiteralPath (Join-Path $installDir 'aipulse-home.txt') -Value $repo -Encoding utf8NoBOM -NoNewline
 
-# Tarea programada y acceso directo apuntan al exe instalado.
+# Tarea programada y acceso directo apuntan al exe instalado; arrancan en la carpeta protegida.
 if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
-  $action = New-ScheduledTaskAction -Execute $exe -WorkingDirectory $repo
+  $action = New-ScheduledTaskAction -Execute $exe -WorkingDirectory $installDir
   Set-ScheduledTask -TaskName $taskName -Action $action | Out-Null
 }
 $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'AI Pulse Widget.lnk'
 if (Test-Path $lnk) {
   $sh = New-Object -ComObject WScript.Shell
-  $s = $sh.CreateShortcut($lnk); $s.TargetPath = $exe; $s.WorkingDirectory = $repo; $s.Save()
+  $s = $sh.CreateShortcut($lnk); $s.TargetPath = $exe; $s.WorkingDirectory = $installDir; $s.Save()
 }
 if (Test-Path $oldExe) { Remove-Item -LiteralPath $oldExe -Force }
 
-Start-Process $exe -WorkingDirectory $repo | Out-Null
+Start-Process $exe -WorkingDirectory $installDir | Out-Null
 foreach ($i in 1..40) {
   Start-Sleep -Milliseconds 500
   try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://127.0.0.1:19876/api/widget/compact).StatusCode -eq 200) { "Widget arriba en $($i/2) s ($exe)"; exit 0 } } catch {}
