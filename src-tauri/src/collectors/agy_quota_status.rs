@@ -389,8 +389,9 @@ async fn refresh_cli() {
         .stderr(std::process::Stdio::null());
     #[cfg(windows)]
     command.creation_flags(0x08000000);
-    if let Ok(mut child) = command.spawn() {
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(40), child.wait()).await;
+    if let Ok(child) = crate::services::unelevated::spawn(&mut command) {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(40), child.wait_with_output())
+            .await;
     }
 }
 async fn fetch(cred: &Value) -> Option<(u16, Value)> {

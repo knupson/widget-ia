@@ -93,6 +93,7 @@ fn spawn_mock(launch: &Launch, path: &Path) -> Child {
         .env("AIPULSE_CODEX_TEST_FIXTURE", path)
         .spawn()
         .unwrap()
+        .into()
 }
 #[test]
 fn resolucion_windows_ejecutable_npm_y_fallback() {

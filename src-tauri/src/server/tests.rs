@@ -2,6 +2,230 @@ use super::*;
 use crate::collectors::CollectedData;
 
 #[tokio::test]
+async fn task12_loopback_mutations_require_local_or_remote_token() {
+    for method in ["POST", "PUT", "PATCH", "DELETE"] {
+        let (_dir, state) = fixture();
+        assert_eq!(
+            request(&state, method, "/api/sessions/ack", false, &[], "{}")
+                .await
+                .status(),
+            401
+        );
+    }
+    let (_dir, state) = fixture();
+    let token = state.read().await.local_ui_token.clone();
+    for headers in [
+        vec![("x-auth-token", token.clone())],
+        vec![("cookie", format!("ai_pulse_token={token}"))],
+        vec![("x-auth-token", "test-token".into())],
+    ] {
+        let h: Vec<_> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        assert_eq!(
+            request(&state, "POST", "/api/sessions/ack", false, &h, "{}")
+                .await
+                .status(),
+            200
+        );
+    }
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/sessions/ack",
+            true,
+            &[("x-auth-token", &token)],
+            "{}"
+        )
+        .await
+        .status(),
+        401
+    );
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            &format!("/api/sessions/ack?token={token}"),
+            false,
+            &[],
+            "{}"
+        )
+        .await
+        .status(),
+        401
+    );
+}
+
+#[tokio::test]
+async fn task12_ui_token_is_random_and_never_returned_over_http() {
+    let (_dir, state) = fixture();
+    let (_other_dir, other) = fixture();
+    let token = state.read().await.local_ui_token.clone();
+    assert_eq!(token.len(), 64);
+    assert_ne!(token, other.read().await.local_ui_token);
+    for path in [
+        "/",
+        "/index.html",
+        "/app.js",
+        "/usage.js",
+        "/manifest.json",
+        "/api/state",
+    ] {
+        for authenticated in [false, true] {
+            let headers = if authenticated {
+                vec![("x-auth-token", token.as_str())]
+            } else {
+                vec![]
+            };
+            let response = request(&state, "GET", path, false, &headers, "").await;
+            assert!(!response.headers().contains_key("set-cookie"), "{path}");
+            let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            assert!(!String::from_utf8_lossy(&body).contains(&token), "{path}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn task12_pairing_secrets_require_auth_but_telemetry_stays_public() {
+    let (_dir, state) = fixture();
+    state.write().await.lan_exposed = true;
+    let response = value(request(&state, "GET", "/api/state", false, &[], "").await).await;
+    let public = response.to_string();
+    assert!(!public.contains("test-token"));
+    assert!(!public.contains("test-topic"));
+    assert!(response["sessions"].is_array());
+    let token = state.read().await.local_ui_token.clone();
+    state.write().await.snapshot["mobileAccess"]["lanAppUrl"] =
+        json!("http://192.0.2.1/?token=test-token");
+    let response = value(
+        request(
+            &state,
+            "GET",
+            "/api/state",
+            false,
+            &[("cookie", &format!("ai_pulse_token={token}"))],
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert!(response["mobileAccess"]["lanAppUrl"]
+        .as_str()
+        .unwrap()
+        .contains("test-token"));
+    let public = value(request(&state, "GET", "/api/state", false, &[], "").await).await;
+    assert!(!public.to_string().contains("test-token"));
+    assert_eq!(
+        request(&state, "GET", "/api/apk", false, &[], "")
+            .await
+            .status(),
+        401
+    );
+    let manifest = value(request(&state, "GET", "/manifest.json", false, &[], "").await).await;
+    assert_eq!(manifest["start_url"], "/?mode=web");
+    let manifest = value(
+        request(
+            &state,
+            "GET",
+            "/manifest.json",
+            false,
+            &[("x-auth-token", "test-token")],
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert!(manifest["start_url"]
+        .as_str()
+        .unwrap()
+        .contains("test-token"));
+}
+
+#[tokio::test]
+async fn task12_hooks_only_record_events_without_credentials() {
+    let (_dir, state) = fixture();
+    let config = state.read().await.config.value.clone();
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let callback_calls = calls.clone();
+    state.write().await.on_window_control = Some(Arc::new(move |_| {
+        callback_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        json!({"ok":true})
+    }));
+    let body = json!({"provider":"claude", "eventHint":"Stop", "payload":{"session_id":"test-hook", "message":"terminó"}, "pid":123, "quickAction":"approve", "action":"focus", "remoteAuthToken":"atacante", "config":{"devMode":true}});
+    assert_eq!(
+        request(
+            &state,
+            "POST",
+            "/api/hooks/event",
+            false,
+            &[],
+            body.to_string()
+        )
+        .await
+        .status(),
+        200
+    );
+    let c = state.read().await;
+    assert_eq!(c.config.value, config);
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(c.hook_overrides["test-hook"]["message"], "terminó");
+    assert!(c.remote.take_commands().is_empty());
+    drop(c);
+    assert_eq!(
+        request(&state, "POST", "/api/hooks/event", true, &[], "{}")
+            .await
+            .status(),
+        401
+    );
+}
+
+#[test]
+fn task12_focus_reply_and_remote_actions_only_use_snapshot_targets() {
+    let snap = json!({"sessions":[{"id":"claude:a","sessionId":"a","provider":"claude","pid":42,"workspace":"real","surface":"cli","isOpen":true}]});
+    let body = json!({"sessionId":"claude:a","pid":999,"provider":"agy","workspace":"atacante","surface":"app","text":"hola","quickAction":"enter"});
+    let target = session_payload(&snap, &body).unwrap();
+    assert_eq!(target["pid"], 42);
+    assert_eq!(target["provider"], "claude");
+    assert_eq!(target["workspace"], "real");
+    assert_eq!(target["surface"], "cli");
+    assert!(session_payload(&snap, &json!({"pid":999})).is_none());
+    let target = remote_command_payload(&snap, &body).unwrap();
+    assert_eq!(target["pid"], 42);
+    assert!(remote_command_payload(
+        &snap,
+        &json!({"sessionId":"inexistente","pid":999,"quickAction":"enter"})
+    )
+    .is_none());
+}
+
+#[tokio::test]
+async fn task12_public_sse_redacts_pairing_urls() {
+    let (_dir, state) = fixture();
+    state.write().await.refresh(false, now());
+    state.write().await.snapshot["mobileAccess"]["lanAppUrl"] =
+        json!("http://192.0.2.1/?token=test-token");
+    let response = request(&state, "GET", "/api/stream", false, &[], "").await;
+    let mut stream = response.into_body().into_data_stream();
+    let first = tokio::time::timeout(Duration::from_secs(2), stream.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&first).contains("test-token"));
+    state
+        .read()
+        .await
+        .events
+        .send(("state".into(), state.read().await.snapshot.clone()))
+        .unwrap();
+    let next = tokio::time::timeout(Duration::from_secs(2), stream.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&next).contains("test-token"));
+}
+
+#[tokio::test]
 async fn task8_mobile_base_never_reuses_the_pairing_url() {
     let (_dir, state) = fixture();
     let mut c = state.write().await;
@@ -32,13 +256,13 @@ async fn task8_reply_refresh_precedes_pid_fallback() {
     let wanted = json!({"id":"claude:nueva","sessionId":"nueva","provider":"claude","isOpen":true});
     c.snapshot = json!({"sessions":[other,wanted]});
     let body = json!({"id":"claude:nueva","text":"hola"});
-    assert_eq!(reply_payload(&c.snapshot, &body)["pid"], 99);
+    assert!(reply_payload(&c.snapshot, &body)["pid"].is_null());
     assert!(reply_needs_refresh(&c.snapshot, &body));
     assert!(reply_needs_refresh(
         &c.snapshot,
         &json!({"id":"no-existe","pid":42})
     ));
-    assert!(!reply_needs_refresh(
+    assert!(reply_needs_refresh(
         &c.snapshot,
         &json!({"id":"claude:nueva","pid":42})
     ));
@@ -58,7 +282,7 @@ async fn task8_reply_refresh_precedes_pid_fallback() {
             "POST",
             "/api/sessions/reply",
             false,
-            &[],
+            &[("x-auth-token", "test-token")],
             body.to_string()
         )
         .await
@@ -267,7 +491,7 @@ async fn shell_callbacks_can_persist_without_retaining_backend_lock() {
         "POST",
         "/api/window/control",
         false,
-        &[],
+        &[("x-auth-token", "test-token")],
         json!({"mode":"expanded"}).to_string(),
     )
     .await;
@@ -276,7 +500,16 @@ async fn shell_callbacks_can_persist_without_retaining_backend_lock() {
         serde_json::from_str(&std::fs::read_to_string(dir.path().join("fixture.json")).unwrap())
             .unwrap();
     assert_eq!(saved["windowPosition"], json!({"x":10,"y":20}));
-    request(&state, "POST", "/api/sessions/focus", false, &[], "{}").await;
+    state.write().await.snapshot["sessions"] = json!([{"id":"claude:fixture","sessionId":"fixture","provider":"claude","pid":42}]);
+    request(
+        &state,
+        "POST",
+        "/api/sessions/focus",
+        false,
+        &[("x-auth-token", "test-token")],
+        r#"{"id":"claude:fixture"}"#,
+    )
+    .await;
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
 
@@ -430,10 +663,7 @@ async fn static_cookie_manifest_and_apk() {
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["content-type"], "text/html; charset=utf-8");
     assert_eq!(r.headers()["cache-control"], "no-cache, must-revalidate");
-    assert_eq!(
-        r.headers()["set-cookie"],
-        "ai_pulse_token=test-token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"
-    );
+    assert!(!r.headers().contains_key("set-cookie"));
     for (p, ct) in [
         ("/app.js", "application/javascript; charset=utf-8"),
         ("/styles.css", "text/css; charset=utf-8"),
@@ -465,7 +695,7 @@ async fn static_cookie_manifest_and_apk() {
         403
     );
     let r = request(&s, "GET", "/manifest.json", false, &[], "").await;
-    assert_eq!(value(r).await["start_url"], "/?mode=web&token=test-token");
+    assert_eq!(value(r).await["start_url"], "/?mode=web");
     let r = request(&s, "GET", "/manifest.json", true, &[], "").await;
     assert_eq!(value(r).await["start_url"], "/?mode=web");
     let r = request(&s, "GET", "/manifest.json?token=test-token", true, &[], "").await;
@@ -500,24 +730,32 @@ async fn config_validation_limits_and_malformed_body() {
         "POST",
         "/api/config",
         false,
-        &[],
+        &[("x-auth-token", "test-token")],
         r#"{"ntfyTopic":"bad"}"#,
     )
     .await;
     assert_eq!(r.status(), 400);
-    let r=request(&s,"POST","/api/config",false,&[],r#"{"soundTone":"bell","port":99,"sshHosts":[{"target":"server","hasKeyPath":true,"keyName":"key"}]}"#).await;
+    let r=request(&s,"POST","/api/config",false,&[("x-auth-token", "test-token")],r#"{"soundTone":"bell","port":99,"sshHosts":[{"target":"server","hasKeyPath":true,"keyName":"key"}]}"#).await;
     assert_eq!(r.status(), 200);
     let v = value(r).await;
     assert_eq!(v["config"]["port"], 0);
     assert_eq!(v["config"]["sshHosts"][0]["keyPath"], "C:/secret/key");
-    let r = request(&s, "POST", "/api/config", false, &[], "invalid json").await;
+    let r = request(
+        &s,
+        "POST",
+        "/api/config",
+        false,
+        &[("x-auth-token", "test-token")],
+        "invalid json",
+    )
+    .await;
     assert_eq!(r.status(), 200);
     let r = request(
         &s,
         "POST",
         "/api/config",
         false,
-        &[],
+        &[("x-auth-token", "test-token")],
         "x".repeat(256 * 1024 + 1),
     )
     .await;
@@ -532,7 +770,7 @@ async fn config_validation_limits_and_malformed_body() {
         "POST",
         "/api/remote/test",
         false,
-        &[],
+        &[("x-auth-token", "test-token")],
         "x".repeat(256 * 1024 + 1),
     )
     .await;
@@ -605,7 +843,7 @@ async fn all_service_routes_and_methods() {
         ("/api/quota/test-reset-alert", json!({}), true),
     ];
     for (path, body, ok) in cases {
-        let r = request(&s, "POST", path, false, &[], body.to_string()).await;
+        let r = request(&s, "POST", path, false, &[("x-auth-token", "test-token")], body.to_string()).await;
         assert_eq!(r.status(), 200, "{path}");
         assert_eq!(value(r).await["ok"], ok, "{path}");
     }
@@ -614,16 +852,30 @@ async fn all_service_routes_and_methods() {
         "waiting_approval"
     );
     assert_eq!(
-        request(&s, "POST", "/api/remote/test", false, &[], "{}")
-            .await
-            .status(),
+        request(
+            &s,
+            "POST",
+            "/api/remote/test",
+            false,
+            &[("x-auth-token", "test-token")],
+            "{}"
+        )
+        .await
+        .status(),
         404
     );
     s.write().await.config.value["devMode"] = json!(true);
     assert_eq!(
-        request(&s, "POST", "/api/remote/test", false, &[], "{}")
-            .await
-            .status(),
+        request(
+            &s,
+            "POST",
+            "/api/remote/test",
+            false,
+            &[("x-auth-token", "test-token")],
+            "{}"
+        )
+        .await
+        .status(),
         200
     );
     assert_eq!(
@@ -648,7 +900,7 @@ async fn all_service_routes_and_methods() {
         ("DELETE", "/api/sessions/ack"),
     ] {
         assert_eq!(
-            request(&s, method, path, false, &[], "").await.status(),
+            request(&s, method, path, false, &[("x-auth-token", "test-token")], "").await.status(),
             404
         );
     }
@@ -816,7 +1068,7 @@ fn reply_resolution_uses_exact_session_and_provider_fallback() {
     let v = reply_payload(&snap, &json!({"sessionId":"claude:a","text":"hola"}));
     assert_eq!(v["id"], "claude:a");
     let v = reply_payload(&snap, &json!({"provider":"agy","text":"hola"}));
-    assert_eq!(v["pid"], 99);
+    assert!(v["pid"].is_null());
 }
 #[test]
 fn handover_switches() {
@@ -1134,12 +1386,8 @@ fn task9_core_uses_runtime_home_for_hooks_and_tunnel() {
     std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
     std::fs::write(&bin, b"bin").unwrap();
 
-    let cfg = Config::load_at(
-        dir.path().join("config.json"),
-        dir.path().into(),
-        Some("0"),
-    )
-    .unwrap();
+    let cfg =
+        Config::load_at(dir.path().join("config.json"), dir.path().into(), Some("0")).unwrap();
     let core = Core::new(cfg, false);
     let status = core.hooks.status(dir.path());
     assert_eq!(

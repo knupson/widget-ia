@@ -361,6 +361,7 @@
     const projectsTracker = createRequestTracker();
 
     function getAuthToken() {
+      if (window.electronAPI) return ''; // La UI nativa se autentica con la cookie del preload.
       try {
         const params = new URLSearchParams(window.location.search);
         return params.get('token') || localStorage.getItem('aiPulseAuthToken') || '';

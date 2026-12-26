@@ -22,6 +22,25 @@ El frontend (`src/public/*`) NO se reescribe: se sirve igual y habla con la mism
    (default en debug) jamás manda `/api/admin/handover`.
 8. No matar procesos `node`, `electron` ni `AI Pulse Widget`.
 
+## Seguridad (tarea 12)
+
+- PowerShell se resuelve con `GetSystemDirectoryW` y recibe los scripts por stdin;
+  nunca se escriben scripts temporales para ejecutarlos.
+- Los binarios del usuario (cloudflared, AGY, Codex y auxiliares CLI) se lanzan con
+  el token no elevado del shell. Si falla la consulta o la des-elevación, se rechaza
+  el lanzamiento. Los pipes, timeouts y la terminación siguen disponibles.
+- Elevado, cloudflared no busca en el repo ni en PATH. Se descarga junto al exe
+  instalado en Program Files, en `bin` protegido contra escritura de usuarios;
+  se conserva la comprobación SHA256 publicada y se rechazan enlaces de descarga.
+- El token local de UI es aleatorio por proceso, sólo vive en memoria y se inyecta
+  como cookie de sesión en el preload de la ventana principal. Nunca se entrega
+  por HTTP. Abrir el navegador transmite el token remoto por fragmento de URL.
+- Toda mutación HTTP exige token, incluso desde loopback. La única excepción es
+  `POST /api/hooks/event` local, que sólo registra eventos. Las lecturas públicas
+  y SSE ocultan secretos y URLs de emparejamiento; el manifest público no lleva token.
+- Foco, respuestas y acciones rápidas resuelven sus destinos desde el snapshot
+  por identificador de sesión; ignoran PID y metadatos de destino del pedido.
+
 ## Arquitectura
 
 - `src/main.rs`: shell Tauri (ventana, tray, modos pill/expanded, atajos, autoarranque).

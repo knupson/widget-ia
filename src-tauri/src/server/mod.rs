@@ -33,6 +33,7 @@ pub type Callback = Arc<dyn Fn(&Value, &Value) + Send + Sync>;
 pub type WindowCallback = Arc<dyn Fn(&Value) -> Value + Send + Sync>;
 pub struct Core {
     pub config: Config,
+    pub local_ui_token: String,
     pub claude: Box<dyn Collector>,
     pub agy: Box<dyn Collector>,
     pub codex: Box<dyn Collector>,
@@ -78,6 +79,12 @@ impl Core {
         let hooks = HooksManager::new(&config.home);
         let tunnel = TunnelManager::new(&config.home);
         Self {
+            local_ui_token: {
+                use rand::RngCore;
+                let mut bytes = [0u8; 32];
+                rand::rng().fill_bytes(&mut bytes);
+                hex::encode(bytes)
+            },
             config,
             claude: Box::new(ClaudeCollector::default()),
             agy: Box::new(AgyCollector::default()),
@@ -339,21 +346,12 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
         .as_str()
         .unwrap_or("")
         .trim();
-    let valid = !token.is_empty()
-        && !expected.is_empty()
-        && token.as_bytes().ct_eq(expected.as_bytes()).into();
-    let cookie_token = if valid && q.get("token").is_some_and(|s| !s.is_empty()) {
-        Some(token.clone())
-    } else if local && method == "GET" && ["/", "/index.html"].contains(&path) {
-        Some(
-            c.config.value["remoteAuthToken"]
-                .as_str()
-                .unwrap_or("")
-                .into(),
-        )
-    } else {
-        None
-    };
+    let remote_valid = token_matches(&token, expected);
+    // El token de UI sólo llega por cookie/header y sólo sirve en loopback.
+    let local_valid = local && !q.contains_key("token") && token_matches(&token, &c.local_ui_token);
+    let valid = remote_valid || local_valid;
+    let cookie_token =
+        (remote_valid && q.get("token").is_some_and(|s| !s.is_empty())).then(|| token.clone());
     let ip = if header(headers, "cf-connecting-ip").is_empty() {
         peer
     } else {
@@ -366,7 +364,13 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     {
         c.auth_failures.remove(&ip);
     }
-    if (!local || !header(headers, "origin").is_empty()) && path.starts_with("/api/") && !valid {
+    let hook_ingestion = local && method == "POST" && path == "/api/hooks/event";
+    let mutation = matches!(method, "POST" | "PUT" | "DELETE" | "PATCH");
+    if !hook_ingestion
+        && path.starts_with("/api/")
+        && (!local || mutation || !header(headers, "origin").is_empty())
+        && !valid
+    {
         let limited = c
             .auth_failures
             .get(&ip)
@@ -395,7 +399,7 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
     };
     if method == "GET" {
         match path {
-            "/api/state" => return with_cookie(sanitize(&c.snapshot, local)),
+            "/api/state" => return with_cookie(public_snapshot(&c.snapshot, local, valid)),
             "/api/widget/compact" => {
                 return with_cookie(snapshot::compact(
                     &c.snapshot,
@@ -456,14 +460,14 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
             }
             "/api/stream" => {
                 let receiver = c.events.subscribe();
-                let initial = sse("state", &sanitize(&c.snapshot, local));
+                let initial = sse("state", &public_snapshot(&c.snapshot, local, valid));
                 let stream = tokio_stream::wrappers::BroadcastStream::new(receiver).filter_map(
                     move |msg| async move {
                         msg.ok().map(|(event, value)| {
                             Ok::<_, std::convert::Infallible>(sse(
                                 &event,
                                 &if event == "state" {
-                                    sanitize(&value, local)
+                                    public_snapshot(&value, local, valid)
                                 } else {
                                     value
                                 },
@@ -488,13 +492,8 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                 return r;
             }
             "/manifest.json" => {
-                let start = if valid {
-                    token.as_str()
-                } else if local {
-                    c.config.value["remoteAuthToken"].as_str().unwrap_or("")
-                } else {
-                    ""
-                };
+                // Nunca incluir el token de UI en un documento HTTP/PWA.
+                let start = if remote_valid { token.as_str() } else { "" };
                 return with_cookie(
                     json!({"name":"AI Pulse — Claude & Antigravity Remote","short_name":"AI Pulse","description":"Monitor en vivo, widget compacto y respuesta remota para consolas Claude Code y Antigravity (AGY)","start_url":if start.is_empty() {"/?mode=web".into()} else {format!("/?mode=web&token={}",urlencoding::encode(start))},"display":"standalone","background_color":"#070504","theme_color":"#ff6b1a","orientation":"portrait-primary","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}),
                 );
@@ -636,8 +635,16 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                 if let Some(id) = body["id"].as_str() {
                     c.unread.remove(id);
                 }
+                let Some(payload) = session_payload(&c.snapshot, &body) else {
+                    return json_response(
+                        200,
+                        json!({"ok":false,"error":"Sesión no encontrada"}),
+                        Some(headers),
+                        port,
+                    );
+                };
                 drop(c);
-                let result = WindowFocuser.focus(&body).await;
+                let result = WindowFocuser.focus(&payload).await;
                 c = state.write().await;
                 let callback = c.on_window_control.clone();
                 drop(c);
@@ -654,7 +661,14 @@ async fn dispatch_inner(state: AppState, req: Request<Body>) -> Response<Body> {
                 if reply_needs_refresh(&c.snapshot, &body) {
                     c.refresh(false, now());
                 }
-                let payload = reply_payload(&c.snapshot, &body);
+                let Some(payload) = session_payload(&c.snapshot, &body) else {
+                    return json_response(
+                        200,
+                        json!({"ok":false,"error":"Sesión no encontrada"}),
+                        Some(headers),
+                        port,
+                    );
+                };
                 if let Some(id) = payload["id"].as_str() {
                     c.unread.remove(id);
                 }
@@ -905,9 +919,8 @@ fn remote_command_payload(snapshot: &Value, cmd: &Value) -> Option<Value> {
 }
 
 fn reply_needs_refresh(snap: &Value, body: &Value) -> bool {
-    reply_target(snap, body).is_none_or(|target| {
-        !truthy(&body["pid"]) && !truthy(&target["pid"]) && target["isOpen"] != false
-    })
+    reply_target(snap, body)
+        .is_none_or(|target| !truthy(&target["pid"]) && target["isOpen"] != false)
 }
 fn reply_target(snap: &Value, body: &Value) -> Option<Value> {
     let raw = text(&fallback(
@@ -931,46 +944,43 @@ fn reply_target(snap: &Value, body: &Value) -> Option<Value> {
         .cloned()
 }
 
+fn session_payload(snap: &Value, body: &Value) -> Option<Value> {
+    let mut target = reply_target(snap, body)?;
+    for k in ["text", "quickAction"] {
+        target[k] = fallback(&body[k], json!(""));
+    }
+    if truthy(&target["parentConversationId"]) {
+        target["sessionId"] = target["parentConversationId"].clone();
+    }
+    Some(target)
+}
+#[cfg(test)]
 fn reply_payload(snap: &Value, body: &Value) -> Value {
-    let target = reply_target(snap, body).unwrap_or_else(|| json!({}));
-    let sessions = snap["sessions"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
-    let provider = fallback(
-        &body["provider"],
-        fallback(&target["provider"], json!("claude")),
-    );
-    let workspace = fallback(
-        &body["workspace"],
-        fallback(&target["workspace"], json!("")),
-    );
-    let mut pid = fallback(&body["pid"], fallback(&target["pid"], Value::Null));
-    if !truthy(&pid) {
-        let open: Vec<&Value> = sessions
-            .iter()
-            .filter(|s| truthy(&s["isOpen"]) && truthy(&s["pid"]) && s["provider"] == provider)
-            .collect();
-        let ws = text(&workspace).to_lowercase();
-        if let Some(s) = open
-            .iter()
-            .find(|s| !ws.is_empty() && text(&s["workspace"]).to_lowercase() == ws)
-            .or_else(|| {
-                open.iter()
-                    .find(|s| s["state"] == "waiting_approval" || s["state"] == "waiting_input")
-            })
-            .or_else(|| open.first())
-        {
-            pid = s["pid"].clone();
+    session_payload(snap, body).unwrap_or(Value::Null)
+}
+
+fn token_matches(token: &str, expected: &str) -> bool {
+    !token.is_empty()
+        && !expected.is_empty()
+        && bool::from(token.as_bytes().ct_eq(expected.as_bytes()))
+}
+// Las lecturas públicas conservan telemetría, pero no secretos de configuración
+// ni URLs que permitan controlar el proceso elevado. También se aplica a SSE.
+fn public_snapshot(snap: &Value, local: bool, valid: bool) -> Value {
+    let mut value = sanitize(snap, local && valid);
+    if !valid {
+        if let Some(cfg) = value["config"].as_object_mut() {
+            cfg.remove("ntfyTopic");
+        }
+        if let Some(setup) = value["remoteSetup"].as_object_mut() {
+            for v in setup.values_mut() {
+                if v.is_string() {
+                    *v = json!("");
+                }
+            }
         }
     }
-    let mut v = json!({"sessionId":fallback(&target["parentConversationId"],fallback(&body["sessionId"],fallback(&target["sessionId"],fallback(&body["id"],target["id"].clone())))),"pid":pid,"provider":provider,"workspace":workspace,"isOpen":target["isOpen"]!=false,"text":fallback(&body["text"],json!("")),"quickAction":fallback(&body["quickAction"],json!(""))});
-    for k in ["id", "surface"] {
-        if let Some(x) = body.get(k).filter(|v| truthy(v)).or_else(|| target.get(k)) {
-            v[k] = x.clone();
-        }
-    }
-    v
+    value
 }
 
 async fn execute_remote_command(state: AppState, target: Value) {

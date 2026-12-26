@@ -1611,7 +1611,12 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     .always_on_top(cfg["alwaysOnTop"] != false)
     .skip_taskbar(true)
     .additional_browser_args("--disable-features=CalculateNativeWinOcclusion")
-    .initialization_script(preload::SHIM)
+    .initialization_script(preload::initialization_script(
+        &tauri::async_runtime::block_on(async {
+            running.state.read().await.local_ui_token.clone()
+        }),
+        &origin,
+    ))
     .on_navigation(move |url| url.origin().ascii_serialization() == allowed)
     .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
     .on_page_load(move |_, payload| {
@@ -1782,7 +1787,15 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
             "browser" => {
                 open_external(
-                    format!("http://localhost:{}?mode=web", app.state::<AppState>().port),
+                    format!(
+                        "http://localhost:{}?mode=web#token={}",
+                        app.state::<AppState>().port,
+                        urlencoding::encode(
+                            app.state::<AppState>().config.lock().unwrap()["remoteAuthToken"]
+                                .as_str()
+                                .unwrap_or("")
+                        )
+                    ),
                     app.clone(),
                 );
             }

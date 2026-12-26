@@ -1,4 +1,5 @@
 //! Cliente JSONL de Codex. Sólo termina el árbol del proceso que creó este cliente.
+use crate::services::unelevated::{self, Child};
 use parking_lot::{Mutex, RwLock};
 use serde_json::{json, Value};
 use std::{
@@ -14,7 +15,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{ChildStdin, ChildStdout, Command},
     sync::watch,
     time::{self, Instant},
 };
@@ -97,7 +98,9 @@ fn launch_command() -> Launch {
 async fn kill_child(child: &mut Child) {
     #[cfg(windows)]
     if let Some(pid) = child.id() {
-        let mut cmd = Command::new("taskkill.exe");
+        let mut cmd = Command::new(
+            crate::services::runtime::system_executable("taskkill.exe").unwrap_or_default(),
+        );
         cmd.args(["/pid", &pid.to_string(), "/t", "/f"])
             .creation_flags(0x08000000)
             .stdin(Stdio::null())
@@ -249,12 +252,22 @@ async fn run(
             return;
         }
         let command = launch.clone().unwrap_or_else(launch_command);
-        if let Ok(mut child) = command.command().spawn() {
+        if let Ok(mut child) = unelevated::spawn(&mut command.command()) {
+            // La API nativa conecta los tres pipes. Drenar stderr mientras vive el cliente.
+            let stderr = child.stderr.take();
+            let drain = async move {
+                if let Some(mut s) = stderr {
+                    let _ = tokio::io::copy(&mut s, &mut tokio::io::sink()).await;
+                }
+            };
+            let drain = tokio::spawn(drain);
             tokio::select! {
                 _ = stop.changed() => {},
                 _ = connection(&mut child,&snapshot,&mut backoff,&timing) => {},
+
             }
             kill_child(&mut child).await;
+            drain.abort();
         }
         if *stop.borrow() {
             return;

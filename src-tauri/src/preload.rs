@@ -50,4 +50,23 @@ mod tests {
         assert!(SHIM.contains("inv('copy_text'"));
         assert!(SHIM.contains("inv('set_opacity'"));
     }
+    #[test]
+    fn task12_cookie_is_injected_only_in_the_main_frame_at_the_expected_origin() {
+        let script = initialization_script("fixture-token", "http://127.0.0.1:19877");
+        assert!(script.contains("window === window.top"));
+        assert!(script.contains("location.origin === \"http://127.0.0.1:19877\""));
+        assert!(script.contains("ai_pulse_token=fixture-token; SameSite=Strict; Path=/"));
+        assert!(!script.contains("localStorage"));
+        assert!(!script.contains("Max-Age"));
+    }
+}
+
+/// Sólo se instala en la ventana principal, antes de cargar los scripts públicos.
+pub fn initialization_script(token: &str, origin: &str) -> String {
+    format!(
+        "if (window === window.top && location.origin === {}) {{ document.cookie = {}; }}\n{}",
+        serde_json::to_string(origin).unwrap(),
+        serde_json::to_string(&format!("ai_pulse_token={token}; SameSite=Strict; Path=/")).unwrap(),
+        SHIM
+    )
 }

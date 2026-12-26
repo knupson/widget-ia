@@ -12,11 +12,13 @@
   let deepLinkSessionId = urlParams.get('session') || '';
 
   // Token de autenticación remota (persiste en localStorage si se abrió con ?token=...)
-  let remoteAuthToken = urlParams.get('token') || '';
+  const fragmentToken = new URLSearchParams(window.location.hash.slice(1)).get('token') || '';
+  let remoteAuthToken = isElectron ? '' : fragmentToken || urlParams.get('token') || '';
+  if (fragmentToken) history.replaceState(null, '', window.location.pathname + window.location.search);
   try {
     if (remoteAuthToken) {
       localStorage.setItem('aiPulseAuthToken', remoteAuthToken);
-    } else {
+    } else if (!isElectron) {
       remoteAuthToken = localStorage.getItem('aiPulseAuthToken') || '';
     }
   } catch {}

@@ -80,17 +80,7 @@ impl ProcessCounter {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
             loop {
                 interval.tick().await;
-                if let Ok(out) = super::runtime::output(
-                    super::runtime::command("powershell.exe").args([
-                        "-NoProfile",
-                        "-NonInteractive",
-                        "-Command",
-                        QUERY,
-                    ]),
-                    8000,
-                )
-                .await
-                {
+                if let Ok(out) = super::runtime::powershell(QUERY, "procesos", 8000).await {
                     if let Some(value) = parse_counts(&out, chrono::Utc::now().timestamp_millis()) {
                         let mut counts = counts.lock();
                         if generation.load(Ordering::Relaxed) == current {

@@ -66,8 +66,17 @@ impl TunnelManager {
         if let Some(p) = cache.0.as_ref().filter(|p| p.exists()) {
             return Some(p.clone());
         }
+        // Los tests usan fixtures en root/bin aunque la consola que los corre esté elevada.
+        let elevated = !cfg!(test) && super::unelevated::elevated().unwrap_or(true);
+        let local_root = if elevated {
+            std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(Path::to_path_buf))
+        } else {
+            Some(self.root.clone())
+        };
         let paths = [
-            self.root.join("bin/cloudflared.exe"),
+            local_root.unwrap_or_default().join("bin/cloudflared.exe"),
             PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or("C:\\Program Files".into()))
                 .join("cloudflared/cloudflared.exe"),
             PathBuf::from(
@@ -80,7 +89,7 @@ impl TunnelManager {
             return Some(p);
         }
         let now = chrono::Utc::now().timestamp_millis();
-        if runtime::sandbox() || now - cache.1 < 60000 {
+        if elevated || runtime::sandbox() || now - cache.1 < 60000 {
             return None;
         }
         cache.1 = now;
@@ -127,13 +136,7 @@ impl TunnelManager {
             return self.status(config);
         }
         if let Err(err) = resolve_tunnel_port(config, cfg!(debug_assertions)) {
-            change(
-                &self.state,
-                &self.dirty,
-                "error",
-                "",
-                err,
-            );
+            change(&self.state, &self.dirty, "error", "", err);
             return self.status(config);
         }
         let binary = self.resolve_binary();
@@ -191,6 +194,136 @@ fn allowed_url(url: &reqwest::Url) -> bool {
             )
         )
 }
+fn binary_root(elevated: bool, repo: &Path, exe: &Path) -> Result<PathBuf, String> {
+    if elevated {
+        exe.parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| "El ejecutable no tiene directorio".into())
+    } else {
+        Ok(repo.into())
+    }
+}
+fn download_directory(root: &Path) -> Result<PathBuf, String> {
+    let elevated = super::unelevated::elevated().map_err(|e| e.to_string())?;
+    let root = binary_root(
+        elevated,
+        root,
+        &std::env::current_exe().map_err(|e| e.to_string())?,
+    )?;
+    let dir = root.join("bin");
+    if elevated {
+        #[cfg(windows)]
+        secure_download_directory(&root, &dir)?;
+    } else {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(dir)
+}
+#[cfg(windows)]
+fn secure_download_directory(root: &Path, dir: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        core::PCWSTR,
+        Win32::{
+            Foundation::LocalFree,
+            Security::{Authorization::*, *},
+            Storage::FileSystem::*,
+            UI::Shell::*,
+        },
+    };
+    // El padre también debe ser protegido: un bin con ACL propia no alcanza si
+    // un usuario puede renombrarlo o reemplazarlo desde el directorio padre.
+    let program_files = unsafe {
+        SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None)
+            .map_err(|e| e.to_string())?
+    };
+    let trusted = unsafe { program_files.to_string().map_err(|e| e.to_string())? };
+    unsafe {
+        windows::Win32::System::Com::CoTaskMemFree(Some(program_files.0.cast()));
+    }
+    if !root.starts_with(&trusted) {
+        return Err(
+            "La descarga elevada requiere una instalación protegida en Program Files".into(),
+        );
+    }
+    // Rechazar junctions/symlinks en toda la cadena, incluido un bin preexistente.
+    let mut current = std::path::PathBuf::from(&trusted);
+    for component in dir
+        .strip_prefix(&trusted)
+        .map_err(|e| e.to_string())?
+        .components()
+    {
+        current.push(component);
+        let w: Vec<u16> = current.as_os_str().encode_wide().chain(Some(0)).collect();
+        let attrs = unsafe { GetFileAttributesW(PCWSTR(w.as_ptr())) };
+        if attrs != INVALID_FILE_ATTRIBUTES && attrs & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+            return Err("No se permiten enlaces en el directorio de descarga".into());
+        }
+    }
+    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+    let sddl: Vec<u16> = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)"
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let mut descriptor = PSECURITY_DESCRIPTOR::default();
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            PCWSTR(sddl.as_ptr()),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+        struct Descriptor(PSECURITY_DESCRIPTOR);
+        impl Drop for Descriptor {
+            fn drop(&mut self) {
+                unsafe {
+                    let _ = LocalFree(Some(windows::Win32::Foundation::HLOCAL(self.0 .0)));
+                }
+            }
+        }
+        let _descriptor = Descriptor(descriptor);
+        let sa = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor.0,
+            ..Default::default()
+        };
+        if !dir.exists() {
+            CreateDirectoryW(PCWSTR(wide.as_ptr()), Some(&sa)).map_err(|e| e.to_string())?;
+        }
+        // Reaplicar también a directorios de versiones previas.
+        let mut present = windows::core::BOOL::default();
+        let mut defaulted = windows::core::BOOL::default();
+        let mut dacl = std::ptr::null_mut();
+        GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut defaulted)
+            .map_err(|e| e.to_string())?;
+        SetNamedSecurityInfoW(
+            PCWSTR(wide.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(dacl),
+            None,
+        )
+        .ok()
+        .map_err(|e| e.to_string())?;
+    }
+    // También rechazar un destino preplantado que redirija la escritura.
+    for file in ["cloudflared.exe", "cloudflared.exe.tmp"] {
+        let p: Vec<u16> = dir
+            .join(file)
+            .as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
+        let attrs = unsafe { GetFileAttributesW(PCWSTR(p.as_ptr())) };
+        if attrs != INVALID_FILE_ATTRIBUTES && attrs & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+            return Err("Destino de descarga con enlace rechazado".into());
+        }
+    }
+    Ok(())
+}
 async fn download(root: &Path, client: &reqwest::Client) -> Result<PathBuf, String> {
     if runtime::sandbox() {
         return Err("Túnel desactivado en sandbox".into());
@@ -228,10 +361,9 @@ async fn download(root: &Path, client: &reqwest::Client) -> Result<PathBuf, Stri
             "[tunnel] No se obtuvo SHA256 publicado para cloudflared: descarga SIN verificar"
         );
     }
-    let dir = root.join("bin");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = download_directory(root)?;
     let dest = dir.join("cloudflared.exe");
-    let temp = dir.join("cloudflared.exe.tmp");
+    let temp = dir.join(format!("cloudflared-{}.tmp", uuid::Uuid::new_v4()));
     let mut url = reqwest::Url::parse(&format!(
         "https://github.com/cloudflare/cloudflared/releases/latest/download/{ASSET}"
     ))
@@ -265,7 +397,14 @@ async fn download(root: &Path, client: &reqwest::Client) -> Result<PathBuf, Stri
             ));
         }
         let bytes = res.bytes().await.map_err(|e| e.to_string())?;
-        std::fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .map_err(|e| e.to_string())?;
+        file.write_all(&bytes).map_err(|e| e.to_string())?;
+        drop(file);
         if expected
             .as_ref()
             .is_some_and(|hash| *hash != hex::encode(Sha256::digest(&bytes)))
@@ -407,7 +546,8 @@ async fn run(
             return;
         }
         change(&state, &dirty, "starting", "", "");
-        let child = runtime::command(&binary)
+        let mut command = runtime::command(&binary);
+        command
             .args([
                 "tunnel",
                 "--url",
@@ -416,8 +556,8 @@ async fn run(
             ])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn();
+            .stderr(std::process::Stdio::piped());
+        let child = super::unelevated::spawn(&mut command);
         let mut child = match child {
             Ok(c) => c,
             Err(e) => {
@@ -425,6 +565,8 @@ async fn run(
                 return;
             }
         };
+        // cloudflared no recibe entrada: cerrar el pipe también en la rama nativa.
+        child.stdin.take();
         let mut stdout = child.stdout.take().unwrap();
         let mut stderr = child.stderr.take().unwrap();
         let mut out = [0; 4096];
@@ -566,9 +708,15 @@ mod tests {
     fn port_19876_is_rejected_only_in_debug_and_allowed_in_release() {
         assert!(resolve_tunnel_port(&json!({"port": 19876}), true).is_err());
         assert_eq!(resolve_tunnel_port(&json!({}), true), Ok(19877));
-        assert_eq!(resolve_tunnel_port(&json!({"port": 19876}), false), Ok(19876));
+        assert_eq!(
+            resolve_tunnel_port(&json!({"port": 19876}), false),
+            Ok(19876)
+        );
         assert_eq!(resolve_tunnel_port(&json!({}), false), Ok(19876));
-        assert_eq!(resolve_tunnel_port(&json!({"port": "19880"}), false), Ok(19880));
+        assert_eq!(
+            resolve_tunnel_port(&json!({"port": "19880"}), false),
+            Ok(19880)
+        );
     }
     #[tokio::test]
     async fn dns_failure_is_detected_via_error_source_chain_and_recycles_after_one_failure() {
@@ -639,6 +787,20 @@ mod tests {
 #[cfg(test)]
 mod output_tests {
     use super::*;
+    #[test]
+    fn task12_elevated_binary_root_never_uses_the_repository() {
+        let repo = Path::new("E:/repos/widget");
+        let exe = Path::new("C:/Program Files/AI Pulse Widget/widget.exe");
+        assert_eq!(binary_root(true, repo, exe).unwrap(), exe.parent().unwrap());
+        assert_eq!(binary_root(false, repo, exe).unwrap(), repo);
+    }
+    #[test]
+    #[cfg(windows)]
+    fn task12_elevated_download_rejects_user_writable_installations() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(secure_download_directory(dir.path(), &dir.path().join("bin")).is_err());
+        assert!(!dir.path().join("bin").exists());
+    }
     #[test]
     fn detects_public_url_and_advances_health_probe_after_edge_error() {
         let state = Mutex::new(State::default());
