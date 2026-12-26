@@ -77,3 +77,7 @@ Responsable: sesión del contador. Alcance: src/services/processCounter.js, src/
 ## Codex — tarea 7 del port Rust
 
 Responsable: sesión Codex en proto/tauri. Reserva cerrada: main.rs, preload.rs, start_electron.rs, fullscreen_watcher.rs, integración y tests del servidor, Cargo.toml (feature DWM), capabilities, permissions, tauri.conf.json y schemas generados. Build y 115 tests offline OK con target externo y sandbox. Sin commits por pedido explícito. No se ejecutó la GUI ni se modificó el autoarranque real. Se conserva el cambio previo de este documento.
+
+## Codex - tarea 13 del port Rust (2026-12-26)
+
+Responsable: sesión Codex actual. Alcance: endurecimiento de config, entorno, hijos, autenticación, hooks y handover en src-tauri; src/public/app.js; PORT.md. Reserva cerrada. Sin commits por pedido explícito. Validación: 190 tests offline (167 de biblioteca y 23 del ejecutable), build release offline y node --check OK, target externo heredado. No se ejecutó la GUI ni una consola realmente elevada. Políticas de elevación inyectadas en tests.
