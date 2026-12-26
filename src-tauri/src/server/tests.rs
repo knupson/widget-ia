@@ -1123,3 +1123,85 @@ fn ntfy_reply_requires_exact_open_session_without_provider_fallback() {
         "seguí"
     );
 }
+
+#[test]
+fn task9_core_uses_runtime_home_for_hooks_and_tunnel() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("src/scripts/local-hook.mjs");
+    std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+    std::fs::write(&script, "// hook").unwrap();
+    let bin = dir.path().join("bin/cloudflared.exe");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::write(&bin, b"bin").unwrap();
+
+    let cfg = Config::load_at(
+        dir.path().join("config.json"),
+        dir.path().into(),
+        Some("0"),
+    )
+    .unwrap();
+    let core = Core::new(cfg, false);
+    let status = core.hooks.status(dir.path());
+    assert_eq!(
+        std::path::PathBuf::from(status["hookScriptPath"].as_str().unwrap()),
+        script
+    );
+    assert_eq!(
+        core.tunnel.status(&json!({"tunnelEnabled": true}))["binaryInstalled"],
+        true
+    );
+}
+
+#[tokio::test]
+async fn task9_handover_retries_bind_every_500ms_until_port_releases() {
+    assert_eq!(HANDOVER_RETRY_INTERVAL, Duration::from_millis(500));
+    assert_eq!(HANDOVER_RETRY_TIMEOUT, Duration::from_secs(20));
+
+    let old_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let port = old_listener.local_addr().unwrap().port();
+    assert_ne!(port, 19876);
+
+    let holder = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = old_listener.accept().await {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let mut buf = [0u8; 512];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}")
+                .await;
+        }
+        // Tarda más de 350 ms (el sleep viejo) en soltar el puerto: requiere al menos 2 reintentos de 500 ms.
+        tokio::time::sleep(Duration::from_millis(650)).await;
+        drop(old_listener);
+    });
+
+    let rebound = request_handover_and_retry_bind(
+        "127.0.0.1",
+        port,
+        "test-token",
+        HANDOVER_RETRY_INTERVAL,
+        Duration::from_secs(3),
+    )
+    .await;
+    assert!(rebound.is_some());
+    holder.await.unwrap();
+    drop(rebound);
+
+    // Si otra instancia nunca suelta el puerto, tras agotar el plazo devuelve None.
+    let stubborn = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let stubborn_port = stubborn.local_addr().unwrap().port();
+    let failed = request_handover_and_retry_bind(
+        "127.0.0.1",
+        stubborn_port,
+        "test-token",
+        Duration::from_millis(100),
+        Duration::from_millis(250),
+    )
+    .await;
+    assert!(failed.is_none());
+    drop(stubborn);
+}

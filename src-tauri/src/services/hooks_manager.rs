@@ -70,7 +70,7 @@ impl HooksManager {
                     groups.push(json!({"hooks":[{"type":"command","command":format!("node \"{script}\" claude {evt}"),"timeout":5}]}));
                 }
                 if groups.is_empty() {
-                    obj["hooks"].as_object_mut().unwrap().remove(evt);
+                    obj["hooks"].as_object_mut().unwrap().shift_remove(evt);
                 } else {
                     obj["hooks"][evt] = json!(groups);
                 }
@@ -78,7 +78,7 @@ impl HooksManager {
         } else if enabled {
             obj["ai-pulse-widget"] = json!({"enabled":true,"Stop":[{"type":"command","command":format!("node \"{script}\" agy Stop"),"timeout":5}]});
         } else if let Some(map) = obj.as_object_mut() {
-            map.remove("ai-pulse-widget");
+            map.shift_remove("ai-pulse-widget");
         }
         std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
         std::fs::write(path, serde_json::to_string_pretty(&obj).unwrap()).map_err(|e| e.to_string())
@@ -160,5 +160,36 @@ mod tests {
         );
         std::fs::write(&h.agy, "bad").unwrap();
         h.set_enabled("agy", true).unwrap();
+    }
+    #[test]
+    fn shift_remove_preserves_key_order_in_claude_and_agy_configs() {
+        let d = tempfile::tempdir().unwrap();
+        let h = HooksManager::at(d.path(), d.path());
+        std::fs::create_dir_all(h.script.parent().unwrap()).unwrap();
+        std::fs::write(&h.script, "").unwrap();
+        std::fs::write(
+            &h.claude,
+            r#"{"hooks":{"Notification":[{"hooks":[{"command":"local-hook.mjs"}]}],"PreToolUse":[{"other":1}],"Stop":[{"hooks":[{"command":"local-hook.mjs"}]}],"SubagentStop":[{"hooks":[{"command":"local-hook.mjs"}]}],"PostToolUse":[{"other":2}]}}"#,
+        )
+        .unwrap();
+        h.set_enabled("claude", false).unwrap();
+        let claude = read_json(&h.claude).unwrap();
+        let hook_keys: Vec<&str> = claude["hooks"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(hook_keys, vec!["PreToolUse", "PostToolUse"]);
+
+        std::fs::write(
+            &h.agy,
+            r#"{"first":1,"ai-pulse-widget":{"enabled":true},"middle":2,"last":3}"#,
+        )
+        .unwrap();
+        h.set_enabled("agy", false).unwrap();
+        let agy = read_json(&h.agy).unwrap();
+        let agy_keys: Vec<&str> = agy.as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(agy_keys, vec!["first", "middle", "last"]);
     }
 }

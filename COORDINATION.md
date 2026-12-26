@@ -1,5 +1,9 @@
 # Coordinación de trabajo
 
+## Codex — tarea 6 del port Rust
+
+Responsable: sesión Codex en proto/tauri. Reserva cerrada. Ocho módulos de la tarea 6 e integración terminados; sin commits por pedido explícito. Build y 101 tests offline OK con target externo y sandbox activo. No se probó red ni interacción con ventanas reales.
+
 ## Codex — tarea 4 del port Rust
 
 Responsable: sesión Codex, rama proto/tauri. Alcance: collectors AGY, cuota AGY, servicio LevelDB WAL, integración y tests asociados. Reserva cerrada; sin commits por pedido explícito. Validación: cargo build --offline y cargo test --offline OK (61 tests), target externo indicado, sandbox activo y AGY aislado en fixtures del servidor. Paridad con 19 escenarios generados desde el JS. API Google y renovación de credenciales sin prueba en vivo.
@@ -69,3 +73,7 @@ Pendiente: rotar token/topic y reconstruir APK (invalida el pairing del celular)
 ## Codex — contador de instancias, 2026-10-30
 
 Responsable: sesión del contador. Alcance: src/services/processCounter.js, src/server.js, src/public/app.js (sólo contador y firmas), src/public/index.html, src/public/styles.css. Se conservan cambios previos; codexCollector.js y codexRateLimits.js quedan fuera del alcance. Estado: terminado, reserva cerrada. Validación: check 21/21 OK, diff sin errores y pruebas simuladas de filtros/caché/ciclo de vida OK. Ejecución real de 3 s: {"claude":0,"codex":0,"agy":0,"updatedAt":null}; Get-CimInstance devolvió acceso denegado en el entorno restringido. No se probó Electron visualmente.
+
+## Codex — tarea 7 del port Rust
+
+Responsable: sesión Codex en proto/tauri. Reserva cerrada: main.rs, preload.rs, start_electron.rs, fullscreen_watcher.rs, integración y tests del servidor, Cargo.toml (feature DWM), capabilities, permissions, tauri.conf.json y schemas generados. Build y 115 tests offline OK con target externo y sandbox. Sin commits por pedido explícito. No se ejecutó la GUI ni se modificó el autoarranque real. Se conserva el cambio previo de este documento.

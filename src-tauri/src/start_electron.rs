@@ -78,8 +78,9 @@ pub fn apply_login(app: &tauri::AppHandle, enabled: bool) {
         if !run_enabled {
             quiet("reg", &["delete", key, "/v", "AI Pulse Widget", "/f"]);
         } else if let Ok(exe) = std::env::current_exe() {
-            let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-            let value = format!("\"{}\"", run_entry(root, exe).display());
+            let root = ai_pulse::config::resolve_home()
+                .unwrap_or_else(|_| exe.parent().unwrap_or(&exe).to_path_buf());
+            let value = format!("\"{}\"", run_entry(&root, exe).display());
             quiet(
                 "reg",
                 &[

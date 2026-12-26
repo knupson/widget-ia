@@ -11,7 +11,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{LogicalPosition, LogicalSize, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{ Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
@@ -19,7 +19,151 @@ use tauri_plugin_opener::OpenerExt;
 const WIDTH: f64 = 736.;
 const PILL_H: f64 = 56.;
 const EXPANDED_H: f64 = 640.;
+const MODE_CHANGE_GUARD_MS: u64 = 500;
+const POSITION_DEBOUNCE_MS: u64 = 400;
+const APP_USER_MODEL_ID: &str = "com.knupson.aipulse";
+const APP_DISPLAY_NAME: &str = "AI Pulse Widget";
+const AUMID_REG_KEY: &str = r"HKCU\Software\Classes\AppUserModelId\com.knupson.aipulse";
+const EMBEDDED_ICON_ICO: &[u8] = include_bytes!("../icons/icon.ico");
+
+#[cfg(windows)]
+#[link(name = "shell32")]
+extern "system" {
+    fn SetCurrentProcessExplicitAppUserModelID(app_id: *const u16) -> i32;
+}
+
+fn set_process_aumid(app_id: &str) -> i32 {
+    #[cfg(windows)]
+    {
+        let wide: Vec<u16> = app_id.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe { SetCurrentProcessExplicitAppUserModelID(wide.as_ptr()) }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app_id;
+        0
+    }
+}
+
+fn home_icon_path(home: &std::path::Path) -> std::path::PathBuf {
+    let repo_icon = home.join("assets").join("icon.ico");
+    if repo_icon.is_file() {
+        return repo_icon;
+    }
+    let fallback = ai_pulse::paths::data_dir().join("icon.ico");
+    if !start_electron::sandbox() && !fallback.is_file() {
+        if let Some(parent) = fallback.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&fallback, EMBEDDED_ICON_ICO);
+    }
+    if fallback.is_file() {
+        fallback
+    } else {
+        repo_icon
+    }
+}
+
+fn aumid_reg_args(home: &std::path::Path) -> [Vec<String>; 2] {
+    let icon = home_icon_path(home);
+    [
+        vec![
+            "add".into(),
+            AUMID_REG_KEY.into(),
+            "/v".into(),
+            "DisplayName".into(),
+            "/t".into(),
+            "REG_SZ".into(),
+            "/d".into(),
+            APP_DISPLAY_NAME.into(),
+            "/f".into(),
+        ],
+        vec![
+            "add".into(),
+            AUMID_REG_KEY.into(),
+            "/v".into(),
+            "IconUri".into(),
+            "/t".into(),
+            "REG_SZ".into(),
+            "/d".into(),
+            icon.to_string_lossy().into_owned(),
+            "/f".into(),
+        ],
+    ]
+}
+
+fn register_app_user_model_id(home: &std::path::Path) {
+    let _ = set_process_aumid(APP_USER_MODEL_ID);
+    #[cfg(windows)]
+    if !start_electron::sandbox() {
+        for args in aumid_reg_args(home) {
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            start_electron::quiet("reg", &refs);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = home;
+}
+
+fn busy_port_message(port: u16) -> String {
+    format!("Otra instancia de AI Pulse ocupa el puerto {port}")
+}
+
+fn show_error_dialog(message: &str) {
+    eprintln!("[AI Pulse] {message}");
+    #[cfg(windows)]
+    if !start_electron::sandbox() && !cfg!(test) {
+        let wide_msg: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+        let wide_title: Vec<u16> = "AI Pulse Widget\0".encode_utf16().collect();
+        unsafe {
+            use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+            let _ = MessageBoxW(
+                None,
+                windows::core::PCWSTR(wide_msg.as_ptr()),
+                windows::core::PCWSTR(wide_title.as_ptr()),
+                MB_OK | MB_ICONERROR,
+            );
+        }
+    }
+}
+
+fn fatal_exit(message: &str) -> ! {
+    show_error_dialog(message);
+    std::process::exit(1);
+}
+
+fn load_config_or_error(
+    home: Option<std::path::PathBuf>,
+    exe: &std::path::Path,
+    cwd: &std::path::Path,
+    port: Option<&str>,
+) -> Result<Config, (i32, String)> {
+    let resolved =
+        ai_pulse::config::discover_home(home, exe, cwd).map_err(|e| (1, e.to_string()))?;
+    Config::load_at(resolved.join("config.json"), resolved, port).map_err(|e| (1, e.to_string()))
+}
+
+fn load_runtime_config() -> Config {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let port = std::env::var("AIPULSE_PORT").ok();
+    match load_config_or_error(
+        std::env::var_os("AIPULSE_HOME").map(std::path::PathBuf::from),
+        &exe,
+        &cwd,
+        port.as_deref().or(if cfg!(debug_assertions) {
+            Some("19877")
+        } else {
+            None
+        }),
+    ) {
+        Ok(cfg) => cfg,
+        Err((_, msg)) => fatal_exit(&msg),
+    }
+}
+
 struct AppState {
+    home: std::path::PathBuf,
     mode: Mutex<String>,
     backend: server::AppState,
     config: Mutex<Value>,
@@ -29,7 +173,8 @@ struct AppState {
     loaded_once: AtomicBool,
     last_foreground: Mutex<Option<String>>,
     pill_position: Mutex<Option<(f64, f64)>>,
-    programmatic_until: Mutex<Instant>,
+    mode_changed_at: Mutex<Instant>,
+    position_dirty: AtomicBool,
     position_generation: AtomicU64,
     last_opacity: Mutex<f64>,
     port: u16,
@@ -76,20 +221,40 @@ fn persist_position(app: &tauri::AppHandle, immediate: bool) {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        tokio::time::sleep(Duration::from_millis(POSITION_DEBOUNCE_MS)).await;
         save_position_generation(handle, generation).await;
     });
 }
 async fn save_position_generation(handle: tauri::AppHandle, generation: u64) {
     let state = handle.state::<AppState>();
+    if state.position_generation.load(Ordering::Relaxed) != generation {
+        return;
+    }
+    let Some(w) = handle.get_webview_window("main") else {
+        return;
+    };
+    let (check, monitors) = window_move_check(&w, &state);
+    let position = *state.pill_position.lock().unwrap();
+    let Some((x, y)) = position else {
+        return;
+    };
+    if !should_persist_user_move(
+        MoveCheck {
+            position: (x, y),
+            ..check
+        },
+        &monitors,
+    ) {
+        return;
+    }
+    if !state.position_dirty.swap(false, Ordering::Relaxed) {
+        return;
+    }
     let mut core = state.backend.write().await;
     if state.position_generation.load(Ordering::Relaxed) != generation {
         return;
     }
-    let position = *state.pill_position.lock().unwrap();
-    if let Some((x, y)) = position {
-        core.config.update_config(&position_patch(x, y));
-    }
+    core.config.update_config(&position_patch(x, y));
 }
 fn position_patch(x: f64, y: f64) -> Value {
     json!({"windowPosition":{"x":js_round(x),"y":js_round(y)}})
@@ -104,82 +269,151 @@ struct Rect {
     width: f64,
     height: f64,
 }
+#[derive(Clone, Copy, Debug)]
+struct MoveCheck {
+    minimized: bool,
+    visible: bool,
+    since_mode_change: Duration,
+    position: (f64, f64),
+}
+fn position_in_monitors((x, y): (f64, f64), monitors: &[Rect]) -> bool {
+    x.is_finite()
+        && y.is_finite()
+        && monitors
+            .iter()
+            .any(|m| x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height)
+}
+fn should_persist_user_move(check: MoveCheck, monitors: &[Rect]) -> bool {
+    !check.minimized
+        && check.visible
+        && check.since_mode_change >= Duration::from_millis(MODE_CHANGE_GUARD_MS)
+        && position_in_monitors(check.position, monitors)
+}
+fn window_move_check(w: &tauri::WebviewWindow, state: &AppState) -> (MoveCheck, Vec<Rect>) {
+    let b = bounds(w);
+    let visible = w.is_visible().unwrap_or(false)
+        && state.visible.load(Ordering::Relaxed)
+        && !state.hidden_by_fullscreen.load(Ordering::Relaxed)
+        && !state.manual_gaming_hide.load(Ordering::Relaxed);
+    let minimized = w.is_minimized().unwrap_or(false);
+    let since_mode_change = state.mode_changed_at.lock().unwrap().elapsed();
+    let monitors = w
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| monitor_rect(m, false))
+        .collect();
+    (
+        MoveCheck {
+            minimized,
+            visible,
+            since_mode_change,
+            position: (b.x, b.y),
+        },
+        monitors,
+    )
+}
 fn monitor_rect(m: &tauri::Monitor, work: bool) -> Rect {
-    let s = m.scale_factor();
     if work {
         let r = m.work_area();
         Rect {
-            x: r.position.x as f64 / s,
-            y: r.position.y as f64 / s,
-            width: r.size.width as f64 / s,
-            height: r.size.height as f64 / s,
+            x: r.position.x as f64,
+            y: r.position.y as f64,
+            width: r.size.width as f64,
+            height: r.size.height as f64,
         }
     } else {
         Rect {
-            x: m.position().x as f64 / s,
-            y: m.position().y as f64 / s,
-            width: m.size().width as f64 / s,
-            height: m.size().height as f64 / s,
+            x: m.position().x as f64,
+            y: m.position().y as f64,
+            width: m.size().width as f64,
+            height: m.size().height as f64,
         }
     }
 }
+fn best_monitor_index(monitors: &[Rect], r: Rect) -> Option<usize> {
+    monitors
+        .iter()
+        .enumerate()
+        .max_by(|(_, a), (_, b)| {
+            let score = |b: &Rect| {
+                let area = ((r.x + r.width).min(b.x + b.width) - r.x.max(b.x)).max(0.)
+                    * ((r.y + r.height).min(b.y + b.height) - r.y.max(b.y)).max(0.);
+                let dx = (r.x + r.width / 2.) - (b.x + b.width / 2.);
+                let dy = (r.y + r.height / 2.) - (b.y + b.height / 2.);
+                (area, -(dx * dx + dy * dy))
+            };
+            score(a)
+                .partial_cmp(&score(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(i, _)| i)
+}
 fn matching_monitor(w: &tauri::WebviewWindow, r: Rect) -> Option<tauri::Monitor> {
-    w.available_monitors().ok()?.into_iter().max_by(|a, b| {
-        let score = |m: &tauri::Monitor| {
-            let b = monitor_rect(m, false);
-            let area = ((r.x + r.width).min(b.x + b.width) - r.x.max(b.x)).max(0.)
-                * ((r.y + r.height).min(b.y + b.height) - r.y.max(b.y)).max(0.);
-            let dx = (r.x + r.width / 2.) - (b.x + b.width / 2.);
-            let dy = (r.y + r.height / 2.) - (b.y + b.height / 2.);
-            (area, -(dx * dx + dy * dy))
-        };
-        score(a)
-            .partial_cmp(&score(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    })
+    let list = w.available_monitors().ok()?;
+    let rects: Vec<Rect> = list.iter().map(|m| monitor_rect(m, false)).collect();
+    let idx = best_monitor_index(&rects, r)?;
+    list.into_iter().nth(idx)
 }
 fn bounds(w: &tauri::WebviewWindow) -> Rect {
-    let scale = w.scale_factor().unwrap_or(1.);
-    let p = w
-        .outer_position()
-        .unwrap_or_default()
-        .to_logical::<f64>(scale);
-    let size = w.outer_size().unwrap_or_default().to_logical::<f64>(scale);
+    let p = w.outer_position().unwrap_or_default();
+    let size = w.outer_size().unwrap_or_default();
     Rect {
-        x: p.x,
-        y: p.y,
-        width: size.width,
-        height: size.height,
+        x: p.x as f64,
+        y: p.y as f64,
+        width: size.width as f64,
+        height: size.height as f64,
     }
 }
+#[cfg(test)]
 fn mode_bounds(mode: &str, current: Rect, pill: Option<(f64, f64)>, wa: Rect) -> Rect {
-    let (mut x, mut y) = pill.unwrap_or((wa.x + wa.width - WIDTH - 20., wa.y + 16.));
+    mode_bounds_scaled(mode, current, pill, wa, 1.)
+}
+fn mode_bounds_scaled(
+    mode: &str,
+    current: Rect,
+    pill: Option<(f64, f64)>,
+    wa: Rect,
+    scale: f64,
+) -> Rect {
+    let s = if scale.is_finite() && scale > 0. {
+        scale
+    } else {
+        1.
+    };
+    let width = (WIDTH * s).round();
+    let pill_h = (PILL_H * s).round();
+    let exp_h = (EXPANDED_H * s).round();
+    let margin_x = (20. * s).round();
+    let margin_y = (16. * s).round();
+    let pad = (8. * s).round();
+    let (mut x, mut y) = pill.unwrap_or((wa.x + wa.width - width - margin_x, wa.y + margin_y));
     if mode == "pill" {
-        x = x.min(wa.x + wa.width - WIDTH).max(wa.x);
-        y = y.min(wa.y + wa.height - PILL_H).max(wa.y);
+        x = x.min(wa.x + wa.width - width).max(wa.x);
+        y = y.min(wa.y + wa.height - pill_h).max(wa.y);
         Rect {
             x,
             y,
-            width: WIDTH,
-            height: PILL_H,
+            width,
+            height: pill_h,
         }
     } else {
         x = current.x;
         y = current.y;
-        if x < wa.x + 8. {
-            x = wa.x + 8.;
+        if x < wa.x + pad {
+            x = wa.x + pad;
         }
-        if x + WIDTH > wa.x + wa.width - 8. {
-            x = wa.x + wa.width - WIDTH - 8.;
+        if x + width > wa.x + wa.width - pad {
+            x = wa.x + wa.width - width - pad;
         }
-        if y + EXPANDED_H > wa.y + wa.height - 8. {
-            y = (wa.y + wa.height - EXPANDED_H - 8.).max(wa.y + 8.);
+        if y + exp_h > wa.y + wa.height - pad {
+            y = (wa.y + wa.height - exp_h - pad).max(wa.y + pad);
         }
         Rect {
             x,
             y,
-            width: WIDTH,
-            height: EXPANDED_H,
+            width,
+            height: exp_h,
         }
     }
 }
@@ -189,32 +423,41 @@ fn change_mode(app: &tauri::AppHandle, mode: &str) -> String {
         return state.mode.lock().unwrap().clone();
     };
     let current = bounds(&w);
-    if *state.mode.lock().unwrap() == "pill" && mode == "expanded" {
+    let (check, monitors) = window_move_check(&w, &state);
+    if *state.mode.lock().unwrap() == "pill"
+        && mode == "expanded"
+        && !check.minimized
+        && check.visible
+        && position_in_monitors((current.x, current.y), &monitors)
+    {
         *state.pill_position.lock().unwrap() = Some((current.x, current.y));
-        persist_position(app, true);
     }
     *state.mode.lock().unwrap() = mode.into();
-    *state.programmatic_until.lock().unwrap() = Instant::now() + Duration::from_millis(80);
+    *state.mode_changed_at.lock().unwrap() = Instant::now();
+    state.position_generation.fetch_add(1, Ordering::Relaxed);
     if let Some(mon) = matching_monitor(&w, current) {
-        let target = mode_bounds(
+        let scale = mon.scale_factor();
+        let target = mode_bounds_scaled(
             mode,
             current,
             *state.pill_position.lock().unwrap(),
             monitor_rect(&mon, true),
+            scale,
         );
-        let _ = w.set_max_size(None::<LogicalSize<f64>>);
-        let _ = w.set_min_size(None::<LogicalSize<f64>>);
+        let width = target.width.round() as u32;
+        let height = target.height.round() as u32;
+        let min_h = ((if mode == "pill" { PILL_H } else { 380. }) * scale).round() as u32;
+        let max_h = ((if mode == "pill" { PILL_H } else { 1200. }) * scale).round() as u32;
+        let _ = w.set_max_size(None::<PhysicalSize<u32>>);
+        let _ = w.set_min_size(None::<PhysicalSize<u32>>);
         let _ = w.set_resizable(mode != "pill");
-        let _ = w.set_min_size(Some(LogicalSize::new(
-            WIDTH,
-            if mode == "pill" { PILL_H } else { 380. },
-        )));
-        let _ = w.set_max_size(Some(LogicalSize::new(
-            WIDTH,
-            if mode == "pill" { PILL_H } else { 1200. },
-        )));
-        let _ = w.set_size(LogicalSize::new(target.width, target.height));
-        let _ = w.set_position(LogicalPosition::new(target.x, target.y));
+        let _ = w.set_min_size(Some(PhysicalSize::new(width, min_h)));
+        let _ = w.set_max_size(Some(PhysicalSize::new(width, max_h)));
+        let _ = w.set_size(PhysicalSize::new(width, height));
+        let _ = w.set_position(PhysicalPosition::new(
+            target.x.round() as i32,
+            target.y.round() as i32,
+        ));
     }
     let _ = w.set_skip_taskbar(true);
     enforce_topmost(&w, &state);
@@ -671,10 +914,7 @@ fn show_notification(app: &tauri::AppHandle, alert: &Value, cfg: &Value) {
         .body(body)
         .silent()
         .extra("aipulse", alert);
-    let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("assets/icon.ico");
+    let icon = home_icon_path(&app.state::<AppState>().home);
     if icon.is_file() {
         notification = notification.icon(icon.to_string_lossy());
     }
@@ -701,6 +941,12 @@ fn apply_config(app: &tauri::AppHandle, cfg: Value) {
     }
     update_tray(app);
 }
+fn stop_backend(backend: &server::AppState) {
+    tauri::async_runtime::block_on(async {
+        backend.write().await.stop();
+        tokio::task::yield_now().await;
+    });
+}
 fn window_control(app: &tauri::AppHandle, body: &Value) {
     let Some(w) = app.get_webview_window("main") else {
         return;
@@ -725,7 +971,9 @@ fn window_control(app: &tauri::AppHandle, body: &Value) {
             let _ = w.eval("location.reload()");
         }
         "relaunch" => {
+            let _ = app.global_shortcut().unregister_all();
             save_before_exit(app);
+            stop_backend(&app.state::<AppState>().backend);
             app.restart();
         }
         _ => {}
@@ -733,19 +981,30 @@ fn window_control(app: &tauri::AppHandle, body: &Value) {
 }
 fn save_before_exit(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
-    if *state.mode.lock().unwrap() == "pill" {
-        if let Some(w) = app.get_webview_window("main") {
-            let b = bounds(&w);
-            *state.pill_position.lock().unwrap() = Some((b.x, b.y));
-        }
-    }
     state.position_generation.fetch_add(1, Ordering::Relaxed);
+    if !state.position_dirty.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+    let (check, monitors) = window_move_check(&w, &state);
     let pos = *state.pill_position.lock().unwrap();
+    let Some((x, y)) = pos else {
+        return;
+    };
+    if !should_persist_user_move(
+        MoveCheck {
+            position: (x, y),
+            ..check
+        },
+        &monitors,
+    ) {
+        return;
+    }
     tauri::async_runtime::block_on(async {
         let mut core = state.backend.write().await;
-        if let Some((x, y)) = pos {
-            core.config.update_config(&position_patch(x, y));
-        }
+        core.config.update_config(&position_patch(x, y));
     });
 }
 fn second_instance(app: &tauri::AppHandle, _args: Vec<String>, _cwd: String) {
@@ -763,18 +1022,28 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         app.handle().exit(0);
         return Ok(());
     }
+    let loaded_cfg = load_runtime_config();
+    let home = loaded_cfg.home.clone();
+    register_app_user_model_id(&home);
     let initial_alerts = Arc::new(Mutex::new(Vec::<(Value, Value)>::new()));
     let pending = initial_alerts.clone();
-    let mut core = server::Core::new(Config::load()?, false);
+    let mut core = server::Core::new(loaded_cfg, false);
     core.is_renderer_visible = Some(Arc::new(|| false));
     core.on_alert = Some(Arc::new(move |alert, cfg| {
         pending.lock().unwrap().push((alert.clone(), cfg.clone()))
     }));
-    let running = tauri::async_runtime::block_on(server::start(core))?;
+    let running = match tauri::async_runtime::block_on(server::start(core)) {
+        Ok(r) => r,
+        Err(err) => fatal_exit(&err.to_string()),
+    };
+    if running.already_running {
+        fatal_exit(&busy_port_message(running.port));
+    }
     let cfg =
         tauri::async_runtime::block_on(async { running.state.read().await.config.value.clone() });
     let port = running.port;
     app.manage(AppState {
+        home,
         mode: Mutex::new("pill".into()),
         backend: running.state.clone(),
         config: Mutex::new(cfg.clone()),
@@ -784,7 +1053,8 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         loaded_once: AtomicBool::new(false),
         last_foreground: Mutex::new(None),
         pill_position: Mutex::new(None),
-        programmatic_until: Mutex::new(Instant::now()),
+        mode_changed_at: Mutex::new(Instant::now()),
+        position_dirty: AtomicBool::new(false),
         position_generation: AtomicU64::new(0),
         last_opacity: Mutex::new(1.),
         port,
@@ -838,40 +1108,58 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     .build()?;
     rounded_corners(&win);
     if let Some(primary) = win.primary_monitor()? {
-        let default = monitor_rect(&primary, true);
+        let all_monitors: Vec<Rect> = win
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| monitor_rect(m, false))
+            .collect();
+        let default_wa = monitor_rect(&primary, true);
+        let default_scale = primary.scale_factor();
         let saved = cfg["windowPosition"]["x"]
             .as_f64()
             .zip(cfg["windowPosition"]["y"].as_f64())
-            .map(|(x, y)| (js_round(x), js_round(y)));
-        let wa = saved
+            .map(|(x, y)| (js_round(x), js_round(y)))
+            .filter(|&pos| position_in_monitors(pos, &all_monitors));
+        let (wa, scale) = saved
             .and_then(|(x, y)| {
                 matching_monitor(
                     &win,
                     Rect {
                         x,
                         y,
-                        width: WIDTH,
-                        height: PILL_H,
+                        width: (WIDTH * default_scale).round(),
+                        height: (PILL_H * default_scale).round(),
                     },
                 )
             })
-            .map(|m| monitor_rect(&m, true))
-            .unwrap_or(default);
-        let target = mode_bounds("pill", bounds(&win), saved, wa);
+            .map(|m| (monitor_rect(&m, true), m.scale_factor()))
+            .unwrap_or((default_wa, default_scale));
+        let target = mode_bounds_scaled("pill", bounds(&win), saved, wa, scale);
+        let width = target.width.round() as u32;
+        let height = target.height.round() as u32;
         *app.state::<AppState>().pill_position.lock().unwrap() = Some((target.x, target.y));
-        let _ = win.set_position(LogicalPosition::new(target.x, target.y));
-        let _ = win.set_min_size(Some(LogicalSize::new(WIDTH, PILL_H)));
-        let _ = win.set_max_size(Some(LogicalSize::new(WIDTH, PILL_H)));
+        *app.state::<AppState>().mode_changed_at.lock().unwrap() = Instant::now();
+        let _ = win.set_min_size(None::<PhysicalSize<u32>>);
+        let _ = win.set_max_size(None::<PhysicalSize<u32>>);
+        let _ = win.set_size(PhysicalSize::new(width, height));
+        let _ = win.set_position(PhysicalPosition::new(
+            target.x.round() as i32,
+            target.y.round() as i32,
+        ));
+        let _ = win.set_min_size(Some(PhysicalSize::new(width, height)));
+        let _ = win.set_max_size(Some(PhysicalSize::new(width, height)));
     }
     let window_handle = app.handle().clone();
     win.on_window_event(move |event| {
         let state = window_handle.state::<AppState>();
         match event {
             tauri::WindowEvent::Moved(_) => {
-                if Instant::now() >= *state.programmatic_until.lock().unwrap() {
-                    if let Some(w) = window_handle.get_webview_window("main") {
-                        let b = bounds(&w);
-                        *state.pill_position.lock().unwrap() = Some((b.x, b.y));
+                if let Some(w) = window_handle.get_webview_window("main") {
+                    let (check, monitors) = window_move_check(&w, &state);
+                    if should_persist_user_move(check, &monitors) {
+                        *state.pill_position.lock().unwrap() = Some(check.position);
+                        state.position_dirty.store(true, Ordering::Relaxed);
                         persist_position(&window_handle, false);
                     }
                 }
@@ -1007,10 +1295,13 @@ fn main() {
     }
     let headless = std::env::args().any(|a| a == "--headless");
     if headless {
-        let running = tauri::async_runtime::block_on(async {
-            server::start(server::Core::new(Config::load()?, true)).await
-        })
-        .expect("error al iniciar el servidor Rust");
+        let config = load_runtime_config();
+        let running = match tauri::async_runtime::block_on(async {
+            server::start(server::Core::new(config, true)).await
+        }) {
+            Ok(r) => r,
+            Err(err) => fatal_exit(&err.to_string()),
+        };
         println!(
             "[AI Pulse] Servidor en http://127.0.0.1:{} (ya activo: {})",
             running.port, running.already_running
@@ -1022,6 +1313,10 @@ fn main() {
         }
         return;
     }
+    if let Err(err) = ai_pulse::config::resolve_home() {
+        fatal_exit(&err.to_string());
+    }
+    let _ = set_process_aumid(APP_USER_MODEL_ID);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(second_instance))
         .plugin(tauri_plugin_notification::init())
@@ -1074,9 +1369,7 @@ fn main() {
                 if let Some(state) = app.try_state::<AppState>() {
                     let _ = app.global_shortcut().unregister_all();
                     save_before_exit(app);
-                    tauri::async_runtime::block_on(async {
-                        state.backend.write().await.stop();
-                    });
+                    stop_backend(&state.backend);
                 }
             }
         });
@@ -1185,5 +1478,222 @@ mod tests {
             &status_icon(true).rgba()[center..center + 4],
             &[245, 158, 11, 255]
         );
+    }
+    #[test]
+    fn task9_no_compile_time_manifest_dir_in_production_code_and_embedded_icon_present() {
+        assert!(!EMBEDDED_ICON_ICO.is_empty());
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for entry in walkdir::WalkDir::new(src_dir)
+            .into_iter()
+            .filter_map(Result::ok)
+        {
+            if entry.path().extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            let content = std::fs::read_to_string(entry.path()).unwrap();
+            let prod_part = content.split("#[cfg(test)]").next().unwrap_or(&content);
+            assert!(
+                !prod_part.contains("CARGO_MANIFEST_DIR"),
+                "{} contiene CARGO_MANIFEST_DIR en código no-test",
+                entry.path().display()
+            );
+        }
+        let d = tempfile::tempdir().unwrap();
+        let icon_file = d.path().join("assets").join("icon.ico");
+        std::fs::create_dir_all(icon_file.parent().unwrap()).unwrap();
+        std::fs::write(&icon_file, EMBEDDED_ICON_ICO).unwrap();
+        assert_eq!(home_icon_path(d.path()), icon_file);
+    }
+    #[test]
+    fn task9_missing_home_and_busy_port_produce_fatal_error_messages() {
+        let d = tempfile::tempdir().unwrap();
+        let err = load_config_or_error(
+            None,
+            &d.path().join("AI Pulse Widget.exe"),
+            d.path(),
+            Some("19877"),
+        )
+        .err()
+        .expect("debe fallar sin config.example.json");
+        assert_ne!(err.0, 0);
+        assert!(err.1.contains("config.example.json"));
+        assert_eq!(
+            busy_port_message(19877),
+            "Otra instancia de AI Pulse ocupa el puerto 19877"
+        );
+    }
+    #[test]
+    fn task9_aumid_registration_and_tauri_conf_metadata() {
+        let conf: Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        assert_eq!(conf["identifier"], "com.knupson.aipulse");
+        assert_eq!(conf["productName"], "AI Pulse Widget");
+
+        let d = tempfile::tempdir().unwrap();
+        let icon = d.path().join("assets").join("icon.ico");
+        std::fs::create_dir_all(icon.parent().unwrap()).unwrap();
+        std::fs::write(&icon, b"ico").unwrap();
+        let [display_cmd, icon_cmd] = aumid_reg_args(d.path());
+        assert_eq!(
+            display_cmd,
+            vec![
+                "add",
+                r"HKCU\Software\Classes\AppUserModelId\com.knupson.aipulse",
+                "/v",
+                "DisplayName",
+                "/t",
+                "REG_SZ",
+                "/d",
+                "AI Pulse Widget",
+                "/f"
+            ]
+        );
+        assert_eq!(
+            icon_cmd,
+            vec![
+                "add",
+                r"HKCU\Software\Classes\AppUserModelId\com.knupson.aipulse",
+                "/v",
+                "IconUri",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &icon.to_string_lossy(),
+                "/f"
+            ]
+        );
+        assert_eq!(set_process_aumid(APP_USER_MODEL_ID), 0);
+    }
+    #[test]
+    fn task9_position_persistence_filters_non_user_and_offscreen_moves() {
+        assert!(POSITION_DEBOUNCE_MS >= 400);
+        assert_eq!(MODE_CHANGE_GUARD_MS, 500);
+        let monitors = [
+            Rect {
+                x: 0.,
+                y: 0.,
+                width: 1920.,
+                height: 1080.,
+            },
+            Rect {
+                x: 1920.,
+                y: 0.,
+                width: 3840.,
+                height: 2160.,
+            },
+        ];
+        let base = MoveCheck {
+            minimized: false,
+            visible: true,
+            since_mode_change: Duration::from_millis(600),
+            position: (2500., 120.),
+        };
+        assert!(should_persist_user_move(base, &monitors));
+        assert!(!should_persist_user_move(
+            MoveCheck {
+                minimized: true,
+                ..base
+            },
+            &monitors
+        ));
+        assert!(!should_persist_user_move(
+            MoveCheck {
+                visible: false,
+                ..base
+            },
+            &monitors
+        ));
+        assert!(!should_persist_user_move(
+            MoveCheck {
+                since_mode_change: Duration::from_millis(499),
+                ..base
+            },
+            &monitors
+        ));
+        for offscreen in [(-32000., -32000.), (-100., 50.), (6000., 100.), (100., 3000.)] {
+            assert!(!should_persist_user_move(
+                MoveCheck {
+                    position: offscreen,
+                    ..base
+                },
+                &monitors
+            ));
+        }
+    }
+    #[test]
+    fn task9_multimonitor_physical_scaling_matches_destination_monitor() {
+        let mon_primary = Rect {
+            x: 0.,
+            y: 0.,
+            width: 1920.,
+            height: 1080.,
+        };
+        let mon_hidpi = Rect {
+            x: 1920.,
+            y: 0.,
+            width: 3840.,
+            height: 2160.,
+        };
+        let wa_hidpi = Rect {
+            x: 1920.,
+            y: 0.,
+            width: 3840.,
+            height: 2088.,
+        };
+        let monitors = [mon_primary, mon_hidpi];
+        let win_on_hidpi = Rect {
+            x: 2200.,
+            y: 100.,
+            width: 1104.,
+            height: 84.,
+        };
+        assert_eq!(best_monitor_index(&monitors, win_on_hidpi), Some(1));
+
+        let pill_default = mode_bounds_scaled("pill", win_on_hidpi, None, wa_hidpi, 1.5);
+        assert_eq!(
+            pill_default,
+            Rect {
+                x: 1920. + 3840. - 1104. - 30.,
+                y: 24.,
+                width: 1104.,
+                height: 84.,
+            }
+        );
+        let expanded = mode_bounds_scaled(
+            "expanded",
+            Rect {
+                x: 5000.,
+                y: 1800.,
+                width: 1104.,
+                height: 84.,
+            },
+            None,
+            wa_hidpi,
+            1.5,
+        );
+        assert_eq!(
+            expanded,
+            Rect {
+                x: 1920. + 3840. - 1104. - 12.,
+                y: 2088. - 960. - 12.,
+                width: 1104.,
+                height: 960.,
+            }
+        );
+    }
+    #[test]
+    fn task9_relaunch_stops_backend_before_restart() {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = Config::load_at(d.path().join("fixture.json"), d.path().into(), Some("0"))
+            .unwrap();
+        let running = tauri::async_runtime::block_on(server::start(server::Core::new(cfg, false)))
+            .unwrap();
+        stop_backend(&running.state);
+        // Si stop_backend paró el core, wait() retorna de inmediato sin bloquear.
+        tauri::async_runtime::block_on(async {
+            tokio::time::timeout(Duration::from_millis(200), running.wait())
+                .await
+                .expect("core.stop() debe cerrar el servidor antes de restart");
+        });
     }
 }

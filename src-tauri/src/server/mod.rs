@@ -75,12 +75,8 @@ impl Core {
         let lan_exposed = !loopback(config.value["bindHost"].as_str().unwrap_or("127.0.0.1"));
         let remote = RemoteManager::default();
         remote.configure(&config.effective_value());
-        // __dirname del JS apunta al árbol de la aplicación, incluso con AIPULSE_HOME aparte.
-        let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap();
-        let hooks = HooksManager::new(resources);
-        let tunnel = TunnelManager::new(resources);
+        let hooks = HooksManager::new(&config.home);
+        let tunnel = TunnelManager::new(&config.home);
         Self {
             config,
             claude: Box::new(ClaudeCollector::default()),
@@ -986,9 +982,43 @@ impl RunningServer {
         let _ = rx.changed().await;
     }
 }
+pub const HANDOVER_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+pub const HANDOVER_RETRY_TIMEOUT: Duration = Duration::from_secs(20);
+
 pub fn handover_allowed(debug: bool, no_handover: Option<&str>) -> bool {
     !debug && no_handover != Some("1")
 }
+
+pub async fn request_handover_and_retry_bind(
+    host: &str,
+    port: u16,
+    token: &str,
+    interval: Duration,
+    timeout: Duration,
+) -> Option<tokio::net::TcpListener> {
+    if let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_millis(1000))
+        .build()
+    {
+        let _ = client
+            .post(format!("http://127.0.0.1:{port}/api/admin/handover"))
+            .bearer_auth(token)
+            .send()
+            .await;
+    }
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        tokio::time::sleep(interval).await;
+        if let Ok(listener) = tokio::net::TcpListener::bind((host, port)).await {
+            return Some(listener);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return None;
+        }
+    }
+}
+
 pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
     let port = core.config.port()?;
     // Sólo en debug: en release el reemplazo final usa justamente el 19876.
@@ -1007,23 +1037,14 @@ pub async fn start(mut core: Core) -> anyhow::Result<RunningServer> {
                 cfg!(debug_assertions),
                 std::env::var("AIPULSE_NO_HANDOVER").ok().as_deref(),
             ) {
-                let client = reqwest::Client::builder()
-                    .no_proxy()
-                    .timeout(Duration::from_millis(1000))
-                    .build()?;
-                let result = client
-                    .post(format!("http://127.0.0.1:{port}/api/admin/handover"))
-                    .bearer_auth(core.config.value["remoteAuthToken"].as_str().unwrap_or(""))
-                    .send()
-                    .await;
-                if result.is_ok() {
-                    tokio::time::sleep(Duration::from_millis(350)).await;
-                    tokio::net::TcpListener::bind((host.as_str(), port))
-                        .await
-                        .ok()
-                } else {
-                    None
-                }
+                request_handover_and_retry_bind(
+                    &host,
+                    port,
+                    core.config.value["remoteAuthToken"].as_str().unwrap_or(""),
+                    HANDOVER_RETRY_INTERVAL,
+                    HANDOVER_RETRY_TIMEOUT,
+                )
+                .await
             } else {
                 None
             }

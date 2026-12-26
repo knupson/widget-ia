@@ -29,7 +29,22 @@ pub struct TunnelManager {
 }
 impl Default for TunnelManager {
     fn default() -> Self {
-        Self::new(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap())
+        let home = crate::config::resolve_home()
+            .or_else(|_| std::env::current_dir())
+            .unwrap_or_default();
+        Self::new(&home)
+    }
+}
+pub(crate) fn resolve_tunnel_port(config: &Value, debug: bool) -> Result<u64, &'static str> {
+    let default_port = if debug { 19877 } else { 19876 };
+    let port = crate::config::number(&config["port"])
+        .filter(|p| p.fract() == 0.0 && (1.0..=65535.0).contains(p))
+        .map(|p| p as u64)
+        .unwrap_or(default_port);
+    if debug && port == 19876 {
+        Err("El puerto 19876 está prohibido para el port Rust")
+    } else {
+        Ok(port)
     }
 }
 impl TunnelManager {
@@ -111,14 +126,13 @@ impl TunnelManager {
         if runtime::sandbox() || self.task.as_ref().is_some_and(|t| !t.is_finished()) {
             return self.status(config);
         }
-        let port = config["port"].as_u64().unwrap_or(19877);
-        if port == 19876 {
+        if let Err(err) = resolve_tunnel_port(config, cfg!(debug_assertions)) {
             change(
                 &self.state,
                 &self.dirty,
                 "error",
                 "",
-                "El puerto 19876 está prohibido para el port Rust",
+                err,
             );
             return self.status(config);
         }
@@ -270,6 +284,35 @@ async fn download(root: &Path, client: &reqwest::Client) -> Result<PathBuf, Stri
     }
     unreachable!()
 }
+pub(crate) fn is_dns_error_chain(err: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(err);
+    while let Some(e) = cur {
+        if let Some(io_err) = e.downcast_ref::<std::io::Error>() {
+            if matches!(io_err.raw_os_error(), Some(11001 | 11002)) {
+                return true;
+            }
+        }
+        let msg = e.to_string().to_lowercase();
+        if msg.contains("dns")
+            || msg.contains("resolve")
+            || msg.contains("lookup address")
+            || msg.contains("enotfound")
+            || msg.contains("eai_again")
+            || msg.contains("no such host")
+            || msg.contains("host not found")
+            || msg.contains("11001")
+            || msg.contains("11002")
+        {
+            return true;
+        }
+        cur = e.source();
+    }
+    false
+}
+pub(crate) fn classify_probe_error(err: &reqwest::Error) -> (String, bool) {
+    let dns = (err.is_connect() && is_dns_error_chain(err)) || is_dns_error_chain(err);
+    (err.to_string(), dns)
+}
 fn health_threshold(young: bool, immediate: bool) -> u32 {
     if young {
         3
@@ -333,8 +376,10 @@ async fn run(
     };
     let mut last_notified = String::new();
     loop {
-        let port = config.lock()["port"].as_u64().unwrap_or(19877);
-        if port == 19876 || runtime::sandbox() {
+        let Ok(port) = resolve_tunnel_port(&config.lock(), cfg!(debug_assertions)) else {
+            return;
+        };
+        if runtime::sandbox() {
             return;
         }
         change(&state, &dirty, "starting", "", "");
@@ -394,7 +439,7 @@ async fn run(
                         let (reason,immediate)=match result {
                             Ok(r) if r.status()==200 || r.status()==401=>{failures=0;if last_notified!=public{attempt=0;notify_at=Some(Instant::now());}continue;},
                             Ok(r)=>{let code=r.status().as_u16();(if [530,502,404].contains(&code){format!("HTTP {code} en túnel público")}else{format!("HTTP {code}")},code==530)},
-                            Err(e)=>{let msg=e.to_string();let dns=msg.contains("dns") || msg.contains("resolve");(msg,dns)},
+                            Err(e)=>classify_probe_error(&e),
                         };
                         failures+=1;
                         if failures>=health_threshold(connected_at.elapsed()<Duration::from_secs(120),immediate) && client.get("https://1.1.1.1/cdn-cgi/trace").timeout(Duration::from_secs(5)).send().await.is_ok() && crate::config::truthy(&cfg["tunnelEnabled"]) {
@@ -492,6 +537,50 @@ mod tests {
         assert!(m.take_changed());
         assert!(!m.take_changed());
         assert_eq!(m.stop(&cfg)["status"], "stopped");
+    }
+    #[test]
+    fn port_19876_is_rejected_only_in_debug_and_allowed_in_release() {
+        assert!(resolve_tunnel_port(&json!({"port": 19876}), true).is_err());
+        assert_eq!(resolve_tunnel_port(&json!({}), true), Ok(19877));
+        assert_eq!(resolve_tunnel_port(&json!({"port": 19876}), false), Ok(19876));
+        assert_eq!(resolve_tunnel_port(&json!({}), false), Ok(19876));
+        assert_eq!(resolve_tunnel_port(&json!({"port": "19880"}), false), Ok(19880));
+    }
+    #[tokio::test]
+    async fn dns_failure_is_detected_via_error_source_chain_and_recycles_after_one_failure() {
+        #[derive(Debug)]
+        struct OuterError(std::io::Error);
+        impl std::fmt::Display for OuterError {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("error sending request for url (https://dead.trycloudflare.com/api/widget/compact)")
+            }
+        }
+        impl std::error::Error for OuterError {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        let wrapped = OuterError(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            "dns error: failed to lookup address information: ENOTFOUND",
+        ));
+        assert!(!wrapped.to_string().contains("dns"));
+        assert!(is_dns_error_chain(&wrapped));
+        assert_eq!(health_threshold(false, is_dns_error_chain(&wrapped)), 1);
+
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_millis(1500))
+            .build()
+            .unwrap();
+        let err = client
+            .get("http://nonexistent-domain-ai-pulse.invalid/api/widget/compact")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(err.is_connect());
+        let (_reason, immediate) = classify_probe_error(&err);
+        assert!(immediate);
+        assert_eq!(health_threshold(false, immediate), 1);
     }
 }
 

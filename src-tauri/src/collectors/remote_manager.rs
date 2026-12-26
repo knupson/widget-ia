@@ -35,6 +35,7 @@ struct Inner {
     updates: Vec<(String, Value, bool)>,
     addresses: Vec<Value>,
     addresses_at: i64,
+    addresses_inflight: bool,
 }
 #[derive(Default)]
 pub struct RemoteManager {
@@ -356,31 +357,60 @@ impl RemoteManager {
         result
     }
     pub(crate) fn addresses(&self) -> Vec<Value> {
+        self.addresses_with(now(), || {
+            #[cfg(not(test))]
+            {
+                system_addresses()
+            }
+            #[cfg(test)]
+            {
+                vec![]
+            }
+        })
+    }
+    pub(crate) fn addresses_with<F>(&self, time: i64, fetch: F) -> Vec<Value>
+    where
+        F: FnOnce() -> Vec<Value> + Send + 'static,
+    {
+        let time = time.max(1);
         let mut inner = self.inner.lock();
-        if !inner.addresses.is_empty() && now() - inner.addresses_at < 60000 {
+        if inner.addresses_at > 0 && time - inner.addresses_at < 60000 {
             return inner.addresses.clone();
         }
-        // .NET expone los mismos adaptadores IPv4 que os.networkInterfaces().
-        #[cfg(not(test))]
-        {
-            let query = r#"$r=@();[System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()|ForEach-Object{$n=$_.Name;$_.GetIPProperties().UnicastAddresses|ForEach-Object{if($_.Address.AddressFamily -eq 'InterNetwork' -and -not [System.Net.IPAddress]::IsLoopback($_.Address)){$r+=@{interface=$n;address=$_.Address.ToString()}}}};ConvertTo-Json -InputObject @($r) -Compress"#;
-            let mut cmd = std::process::Command::new("powershell.exe");
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x08000000);
-            }
-            if let Ok(out) = cmd
-                .args(["-NoProfile", "-NonInteractive", "-Command", query])
-                .output()
-            {
-                if let Ok(Value::Array(list)) = crate::js::from_slice::<Value>(&out.stdout) {
-                    inner.addresses = prioritize_addresses(list);
-                }
-            }
+        if inner.addresses_inflight {
+            return inner.addresses.clone();
         }
-        inner.addresses_at = now();
-        inner.addresses.clone()
+        if inner.addresses_at == 0 {
+            inner.addresses_inflight = true;
+            drop(inner);
+            let list = prioritize_addresses(fetch());
+            let mut inner = self.inner.lock();
+            inner.addresses = list.clone();
+            inner.addresses_at = time;
+            inner.addresses_inflight = false;
+            return list;
+        }
+        inner.addresses_inflight = true;
+        let cached = inner.addresses.clone();
+        drop(inner);
+        let state = self.inner.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn_blocking(move || {
+                let list = prioritize_addresses(fetch());
+                let mut inner = state.lock();
+                inner.addresses = list;
+                inner.addresses_at = now().max(time);
+                inner.addresses_inflight = false;
+            });
+            cached
+        } else {
+            let list = prioritize_addresses(fetch());
+            let mut inner = state.lock();
+            inner.addresses = list.clone();
+            inner.addresses_at = time;
+            inner.addresses_inflight = false;
+            list
+        }
     }
     pub fn connect_ntfy(&mut self) {
         if let Some(t) = self.ntfy.take() {
@@ -581,6 +611,149 @@ pub fn prioritize_addresses(list: Vec<Value>) -> Vec<Value> {
     }
     result.sort_by_key(|a| a["priority"].as_i64().unwrap_or(0));
     result
+}
+pub fn system_addresses() -> Vec<Value> {
+    #[cfg(windows)]
+    {
+        prioritize_addresses(win_net::local_ipv4_addresses())
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+#[cfg(windows)]
+mod win_net {
+    use serde_json::{json, Value};
+    use std::{ffi::c_void, net::Ipv4Addr};
+
+    const AF_INET: u32 = 2;
+    const GAA_FLAG_SKIP_ANYCAST: u32 = 0x0002;
+    const GAA_FLAG_SKIP_MULTICAST: u32 = 0x0004;
+    const GAA_FLAG_SKIP_DNS_SERVER: u32 = 0x0008;
+    const ERROR_BUFFER_OVERFLOW: u32 = 111;
+    const ERROR_SUCCESS: u32 = 0;
+    const IF_OPER_STATUS_UP: i32 = 1;
+    const IF_TYPE_SOFTWARE_LOOPBACK: u32 = 24;
+
+    #[repr(C)]
+    struct SockAddrIn {
+        sin_family: u16,
+        sin_port: u16,
+        sin_addr: [u8; 4],
+        sin_zero: [u8; 8],
+    }
+
+    #[repr(C)]
+    struct SocketAddress {
+        lp_sockaddr: *const SockAddrIn,
+        i_sockaddr_length: i32,
+    }
+
+    #[repr(C)]
+    struct IpAdapterUnicastAddress {
+        alignment: u64,
+        next: *const IpAdapterUnicastAddress,
+        address: SocketAddress,
+    }
+
+    #[repr(C)]
+    struct IpAdapterAddresses {
+        alignment: u64,
+        next: *const IpAdapterAddresses,
+        adapter_name: *const i8,
+        first_unicast_address: *const IpAdapterUnicastAddress,
+        first_anycast_address: *const c_void,
+        first_multicast_address: *const c_void,
+        first_dns_server_address: *const c_void,
+        dns_suffix: *const u16,
+        description: *const u16,
+        friendly_name: *const u16,
+        physical_address: [u8; 8],
+        physical_address_length: u32,
+        flags: u32,
+        mtu: u32,
+        if_type: u32,
+        oper_status: i32,
+    }
+
+    #[link(name = "iphlpapi")]
+    extern "system" {
+        fn GetAdaptersAddresses(
+            family: u32,
+            flags: u32,
+            reserved: *mut c_void,
+            adapter_addresses: *mut IpAdapterAddresses,
+            size_pointer: *mut u32,
+        ) -> u32;
+    }
+
+    unsafe fn wide_to_string(ptr: *const u16) -> String {
+        if ptr.is_null() {
+            return String::new();
+        }
+        let mut len = 0usize;
+        while *ptr.add(len) != 0 {
+            len += 1;
+        }
+        String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
+    }
+
+    pub fn local_ipv4_addresses() -> Vec<Value> {
+        unsafe {
+            let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+            let mut size: u32 = 16 * 1024;
+            let mut buf: Vec<u64> = Vec::new();
+            for _ in 0..3 {
+                let words = (size as usize).div_ceil(8);
+                buf.resize(words, 0);
+                let ret = GetAdaptersAddresses(
+                    AF_INET,
+                    flags,
+                    std::ptr::null_mut(),
+                    buf.as_mut_ptr().cast::<IpAdapterAddresses>(),
+                    &mut size,
+                );
+                if ret == ERROR_SUCCESS {
+                    let mut out = Vec::new();
+                    let mut curr = buf.as_ptr().cast::<IpAdapterAddresses>();
+                    while !curr.is_null() {
+                        let adapter = &*curr;
+                        if adapter.oper_status == IF_OPER_STATUS_UP
+                            && adapter.if_type != IF_TYPE_SOFTWARE_LOOPBACK
+                        {
+                            let name = wide_to_string(adapter.friendly_name);
+                            let mut uni = adapter.first_unicast_address;
+                            while !uni.is_null() {
+                                let u = &*uni;
+                                let sa = u.address.lp_sockaddr;
+                                if !sa.is_null()
+                                    && u.address.i_sockaddr_length
+                                        >= std::mem::size_of::<SockAddrIn>() as i32
+                                    && (*sa).sin_family == AF_INET as u16
+                                {
+                                    let ip = Ipv4Addr::from((*sa).sin_addr);
+                                    if !ip.is_loopback() && !ip.is_unspecified() {
+                                        out.push(json!({
+                                            "interface": name,
+                                            "address": ip.to_string(),
+                                        }));
+                                    }
+                                }
+                                uni = u.next;
+                            }
+                        }
+                        curr = adapter.next;
+                    }
+                    return out;
+                }
+                if ret != ERROR_BUFFER_OVERFLOW {
+                    break;
+                }
+            }
+            Vec::new()
+        }
+    }
 }
 fn outbound_push(
     cfg: &Value,

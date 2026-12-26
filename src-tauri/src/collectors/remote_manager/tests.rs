@@ -206,3 +206,62 @@ async fn sandbox_never_starts_ntfy_ssh_tunnel_or_input_scripts() {
         crate::paths::data_dir().join("sandbox/claude-settings.json")
     );
 }
+
+#[tokio::test]
+async fn local_addresses_cache_empty_results_run_outside_lock_and_use_native_ffi() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let manager = RemoteManager::default();
+    let calls = Arc::new(AtomicUsize::new(0));
+    for offset in [0, 1000, 30000, 59999] {
+        let calls_ref = calls.clone();
+        let inner_ref = manager.inner.clone();
+        let list = manager.addresses_with(100_000 + offset, move || {
+            assert!(
+                inner_ref.try_lock().is_some(),
+                "la consulta de IPs no debe mantener el lock tomado"
+            );
+            calls_ref.fetch_add(1, Ordering::SeqCst);
+            vec![]
+        });
+        assert!(list.is_empty());
+    }
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        1,
+        "lista vacía debe cachearse 60s sin repetir en cada refresh"
+    );
+
+    // Al vencer los 60 s con runtime de Tokio, refresca en segundo plano con spawn_blocking.
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let inner_ref = manager.inner.clone();
+    let cached = manager.addresses_with(160_001, move || {
+        assert!(inner_ref.try_lock().is_some());
+        let res = vec![json!({"interface": "Ethernet", "address": "192.168.1.50"})];
+        let _ = tx.send(());
+        res
+    });
+    assert!(cached.is_empty());
+    tokio::time::timeout(Duration::from_secs(2), rx)
+        .await
+        .unwrap()
+        .unwrap();
+    // Esperar a que termine de guardar en inner
+    for _ in 0..20 {
+        if !manager.inner.lock().addresses_inflight {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let updated = manager.addresses_with(160_002, || panic!("debe usar caché de 60s"));
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0]["address"], "192.168.1.50");
+
+    // FFI nativo (GetAdaptersAddresses): sin powershell, sin loopback ni link-local.
+    let native = system_addresses();
+    for entry in &native {
+        let ip = entry["address"].as_str().unwrap_or("");
+        assert!(!ip.starts_with("127."));
+        assert!(!ip.starts_with("169.254."));
+        assert!(entry["priority"].is_number());
+    }
+}

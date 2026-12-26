@@ -68,6 +68,14 @@ pub fn discover_home(home: Option<PathBuf>, exe: &Path, cwd: &Path) -> anyhow::R
     anyhow::bail!("No se encontró config.example.json; definí AIPULSE_HOME")
 }
 
+pub fn resolve_home() -> anyhow::Result<PathBuf> {
+    discover_home(
+        std::env::var_os("AIPULSE_HOME").map(PathBuf::from),
+        &std::env::current_exe()?,
+        &std::env::current_dir()?,
+    )
+}
+
 #[derive(Clone)]
 pub struct Config {
     pub value: Value,
@@ -77,11 +85,7 @@ pub struct Config {
 }
 impl Config {
     pub fn load() -> anyhow::Result<Self> {
-        let home = discover_home(
-            std::env::var_os("AIPULSE_HOME").map(PathBuf::from),
-            &std::env::current_exe()?,
-            &std::env::current_dir()?,
-        )?;
+        let home = resolve_home()?;
         let port = std::env::var("AIPULSE_PORT").ok();
         // El desarrollo nunca usa el puerto del widget instalado.
         Self::load_at(

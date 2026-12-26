@@ -1,4 +1,4 @@
-
+﻿
 Add-Type @"
 using System;
 using System.Collections.Generic;
@@ -261,7 +261,7 @@ public class Win32Focus {
 
 function Restore-WidgetTopMost() {
     try {
-        $wProcs = Get-Process -Name "electron", "AI Pulse Widget" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
+        $wProcs = Get-Process -Name "electron", "AI Pulse Widget", "ai-pulse" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
         foreach ($wp in $wProcs) {
             [Win32Focus]::SetWindowPos(
                 $wp.MainWindowHandle,

@@ -109,4 +109,9 @@ mod tests {
             "hello"
         );
     }
+    #[test]
+    fn focus_script_searches_rust_and_electron_widget_process_names() {
+        let focus_ps1 = include_str!("scripts/focus.ps1");
+        assert!(focus_ps1.contains(r#"Get-Process -Name "electron", "AI Pulse Widget", "ai-pulse""#));
+    }
 }
